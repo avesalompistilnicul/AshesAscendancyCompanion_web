@@ -322,3 +322,7 @@ details.timing>p,details.timing>ul{font-size:.9em}
 .timingall details{border-top:1px solid rgba(236,192,106,.25);padding-top:6px}
 .timingall summary{cursor:pointer;font-weight:700;color:var(--gold)}
 .timingall p,.timingall ul{font-size:.92em}
+details.timing.blk>summary::before{content:'🛡'}
+details.timing+details.timing{margin-left:6px}
+details.timing[open]{display:block;margin-left:0}
+details.timing:not([open]){display:inline-block}

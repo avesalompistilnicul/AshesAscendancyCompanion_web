@@ -333,6 +333,17 @@ function openAct(kind, k, v) {
     <button class="bigbtn flame center" data-act="actdone" data-t="${kind}" data-k="${k}" data-v="${v}"><span class="bt">Done</span></button></div>`, 'dialog', false);
 }
 
+// Blocking rules (rulebook p16). vsDragon: the Dragonborn defends; else a Phoenixborn player defends.
+const blocking = vsDragon => `<details class="timing blk"><summary>Blocking</summary>${vsDragon ? `
+  <p><b>Attack on the Dragonborn:</b> For each attacker, the Dragonborn will declare one unexhausted shield aspect ${sym('shield')} to block that attacker, as able, assigning blockers from left to right. The Dragonborn will not declare non-shield aspects as blockers unless forced to by a card’s effect.</p>
+  ${G && G.players.length === 2 ? '<p class="small muted">Two players: only shield aspects opposing the attacking player will block.</p>' : ''}
+  <p><b>Attack on an aspect:</b> The Dragonborn may declare a guard if the attacked aspect is not a shield aspect. It will declare the leftmost unexhausted shield aspect as a guard, if able. If it cannot, it rolls 1 basic dragon die: on ${sym('dbasic')} the Dragonborn declares itself as a guard; on any other symbol it declares no guard. Unlike a Phoenixborn, the Dragonborn can guard any number of times per round.</p>
+  ${G && G.players.length === 2 ? '<p class="small muted">Two players: only shield aspects on the same battlefield as the attacked aspect will guard.</p>' : ''}
+  <p><b>Attack on a non-aspect unit:</b> The Dragonborn will not declare a guard.</p>` : `
+  <p><b>Attack on a Phoenixborn:</b> For each attacker, the defending player may declare one unexhausted unit they control to block that attacker.</p>
+  <p><b>Attack on a unit:</b> The defending player may declare their Phoenixborn or one unexhausted unit they control with the Unit Guard ability to guard against that attacker. A Phoenixborn can only guard once per round, but may guard even if it is exhausted. Rotate it 90º to show it cannot guard again this round.</p>
+  ${MODES[G.mode].pve && G.players.length === 2 ? '<p class="small muted">Two players: when the Dragonborn attacks, only the opposing player may declare blockers or a guard.</p>' : ''}`}
+  <p class="small muted">A blocker or guard must counter, if unexhausted. ${q(16)}</p></details>`;
 const attackTiming = () => `<details class="timing"><summary>Timing</summary>
   <p>Attackers are declared simultaneously, followed by any effects that trigger when and after units are declared as attackers. Then, blockers/guards are declared simultaneously, followed by any effects that trigger when and after units are declared as blockers/guards.</p>
   <p>If an attacker, blocker, or guard leaves play or becomes exhausted prior to its battle resolving, resolve as follows:</p>
@@ -357,13 +368,13 @@ function mainHint(a) {
   if (!pve) return `<div class="hint row" style="align-items:flex-start"><ol class="grow">
     <li><b>Declare attackers:</b> any number against a Phoenixborn, one against a unit.</li>
     <li><b>Opponent responds:</b> one blocker per attacker, or one guard (their Phoenixborn once per round, or a Unit Guard unit).</li>
-    <li><b>Battle:</b> attackers deal their attack. Blockers and guards must counter; the target may choose to. Exhaust every unit that attacked or countered.</li></ol>${q(16)}</div>${attackTiming()}`;
+    <li><b>Battle:</b> attackers deal their attack. Blockers and guards must counter; the target may choose to. Exhaust every unit that attacked or countered.</li></ol>${q(16)}</div>${blocking(false)}${attackTiming()}`;
   return `<div class="hint row" style="align-items:flex-start"><ol class="grow">
     <li><b>Target</b> ${esc(G.dragon.name)} or an aspect${two ? ' on either battlefield' : ''}: any number of attackers against the Dragonborn, one against an aspect.</li>
     <li><b>Vs the Dragonborn:</b> it blocks each attacker with an unexhausted shield aspect ${sym('shield')}, left to right${two ? ', only those opposing the attacker' : ''}.</li>
     <li><b>Vs a non-shield aspect:</b> the leftmost unexhausted shield aspect guards. If none can, roll 1 basic dragon die: on ${sym('dbasic')} the Dragonborn guards itself.</li>
     <li><b>Battle:</b> aspects always counter if unexhausted and never exhaust from countering.</li>
-    <li>A destroyed or discarded aspect puts wounds equal to its <b>blood</b> on the Dragonborn.</li></ol>${q(16)}</div>${attackTiming()}`;
+    <li>A destroyed or discarded aspect puts wounds equal to its <b>blood</b> on the Dragonborn.</li></ol>${q(16)}</div>${blocking(true)}${attackTiming()}`;
 }
 function sideHint(a, p) {
   if (a === 'pay') return `<div class="hint">Play or activate a card whose cost has ${sym('side')}. Tap the symbol to see what it means.</div>`;
@@ -392,7 +403,7 @@ function dragonPanel(cur) {
         <ul><li>${sym('center')} <b>Center:</b> This unit and all other aspects with the center icon that can attack will target and attack the opposing player’s Phoenixborn.</li>
         <li>${sym('left')} ${sym('right')} <b>Left/Right:</b> Only this unit will target and attack the opposing player’s leftmost or rightmost unit that it can target, respectively. If no unit can be targeted, the attack targets the opposing player’s Phoenixborn.</li>
         <li><b>None:</b> If this unit is an aspect, it cannot be declared as an attacker. If it is not an aspect, only this unit will target and attack the opposing player’s Phoenixborn.</li></ul>
-        ${two ? note('When the Dragonborn declares attackers, only the opposing player may declare blockers or a guard.') : ''}${attackTiming()}</details>`;
+        ${blocking(false)}${attackTiming()}</details>`;
   const revealHow = `<details><summary>Reveal</summary><p>When the Dragonborn is instructed to Reveal, flip over its leftmost face down aspect. If the revealed aspect has a status ability, it comes into play with status tokens on it equal to the number of circles over the ability text.</p></details>`;
   let body;
   if (st.step === 'status') {
