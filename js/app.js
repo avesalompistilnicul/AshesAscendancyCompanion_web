@@ -374,7 +374,8 @@ function dragonPanel(cur) {
   let body;
   if (st.step === 'status') {
     body = `${grouphead('1 · Resolve status abilities', true)}
-      <div class="hint">Resolve the status abilities on ${esc(d.name)}’s own card first, then those of its aspects on ${bf}, left to right.</div>
+      <div class="hint"><p>At the start of the Dragonborn’s turn, it resolves all status (green box) abilities on cards it controls, starting with its own card, and then its aspects from left to right.</p>
+        <p class="small muted">Here that means ${esc(d.name)}’s card, then the face-up aspects on ${bf}.${two ? ` Only the battlefield facing ${esc(vs.name)} counts this turn.` : ''} Face-down aspects are not in play, so they do nothing yet.</p></div>
       <div class="hint">If the dragon dice have <b>no basic dice</b>: 1 status token on ${esc(d.name)}, then set all dragon dice to basic.</div>
       <button class="bigbtn parchbtn center" data-act="dstep" data-v="q"><span class="bt">Done</span></button>`;
   } else if (st.step === 'q') {
