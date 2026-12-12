@@ -35,9 +35,9 @@ const SYMBOLS = {
   right: ['Right intent', 'img/sym/intent-right.png', 'Only this aspect attacks: it targets the rightmost opposing unit it can. If there is none, it attacks the Phoenixborn.', 20],
   two: ['2-player side', 'img/sym/two-player.png', 'This icon marks the side of the Dragonborn card used when two Phoenixborn play together. Use the other side when playing solo.', 20],
   shield: ['Shield aspect', 'img/tokens/shield.webp', 'Aspects with the shield icon protect the Dragonborn: they block attackers aimed at it, and guard other aspects, left to right while unexhausted.', 16],
-  dbasic: ['Basic dragon die face', 'img/dice/dragon-basic.webp', 'The basic face of a dragon die. Rolled for guarding: on this face the Dragonborn guards itself. On the behaviour roll: attack if able, otherwise reveal.', 7],
-  dclass: ['Class dragon die face', 'img/dice/dragon-class.webp', 'The crown face. On the behaviour roll: activate the Dragonborn’s current ready spell, then reveal as a side action.', 7],
-  dpower: ['Power dragon die face', 'img/dice/dragon-power.webp', 'The dragon head face. On the behaviour roll: reveal, then attack with the revealed aspect if able.', 7],
+  dbasic: ['Basic dragon die face', 'img/dice/dragon-basic.webp', 'The basic face of a dragon die. When rolled for guarding, on this face the Dragonborn guards itself. On a behavior roll, take the actions listed for this symbol on the behavior card.', 7],
+  dclass: ['Class dragon die face', 'img/dice/dragon-class.webp', 'The class face of a dragon die. On a behavior roll, take the actions listed for this symbol on the behavior card.', 7],
+  dpower: ['Power dragon die face', 'img/dice/dragon-power.webp', 'The power face of a dragon die. On a behavior roll, take the actions listed for this symbol on the behavior card.', 7],
 };
 const symIcon = k => { const [t, src] = SYMBOLS[k]; return `<span class="sym plain" role="img" aria-label="${esc(t)}"><span style="-webkit-mask-image:url(${src});mask-image:url(${src})"></span></span>`; };
 const sym = k => { const [t, src] = SYMBOLS[k]; const mono = src.endsWith('.png');
@@ -369,36 +369,47 @@ function playerPanel(act, k) {
 }
 function dragonPanel(cur) {
   const d = G.dragon, two = G.players.length === 2, st = cur.subs[cur.sub], vs = G.players[st.vs];
-  const bf = two ? `the battlefield facing ${esc(vs.name)}` : 'its battlefield';
-  const dd = dbData(d.id);
+  const bf = two ? `the battlefield opposing ${esc(vs.name)}` : 'the Dragonborn’s battlefield';
+  const note = t => `<p class="small muted">${t}</p>`;
+  const attackHow = `<details><summary>Attack</summary><p>When the Dragonborn is instructed to Attack, look at either the leftmost unit that can attack, or another unit if specified. Declare the target and attacker(s) by using this unit’s intent icon:</p>
+        <ul><li>${sym('center')} <b>Center:</b> This unit and all other aspects with the center icon that can attack will target and attack the opposing player’s Phoenixborn.</li>
+        <li>${sym('left')} ${sym('right')} <b>Left/Right:</b> Only this unit will target and attack the opposing player’s leftmost or rightmost unit that it can target, respectively. If no unit can be targeted, the attack targets the opposing player’s Phoenixborn.</li>
+        <li><b>None:</b> If this unit is an aspect, it cannot be declared as an attacker. If it is not an aspect, only this unit will target and attack the opposing player’s Phoenixborn.</li></ul>
+        ${two ? note('When the Dragonborn declares attackers, only the opposing player may declare blockers or a guard.') : ''}</details>`;
+  const revealHow = `<details><summary>Reveal</summary><p>When the Dragonborn is instructed to Reveal, flip over its leftmost face down aspect. If the revealed aspect has a status ability, it comes into play with status tokens on it equal to the number of circles over the ability text.</p></details>`;
   let body;
   if (st.step === 'status') {
-    body = `${grouphead('1 · Resolve status abilities', true)}
+    body = `${grouphead('1 · Resolve Status Abilities', true)}
       <div class="hint"><p>At the start of the Dragonborn’s turn, it resolves all status (green box) abilities on cards it controls, starting with its own card, and then its aspects from left to right.</p>
-        <p class="small muted">Here that means ${esc(d.name)}’s card, then the face-up aspects on ${bf}.${two ? ` Only the battlefield facing ${esc(vs.name)} counts this turn.` : ''} Face-down aspects are not in play, so they do nothing yet.</p></div>
-      <div class="hint">If the dragon dice have <b>no basic dice</b>: 1 status token on ${esc(d.name)}, then set all dragon dice to basic.</div>
+        ${note(`Use ${bf}${two ? ' only' : ''}. Face down aspects are not in play, so they do nothing.`)}</div>
+      <div class="hint"><p>If at any time the active pool contains no basic dice, place 1 status token on the Dragonborn, then set all dragon dice to their basic sides.</p></div>
       <button class="bigbtn parchbtn center" data-act="dstep" data-v="q"><span class="bt">Done</span></button>`;
   } else if (st.step === 'q') {
-    body = `${grouphead('2 · Behaviour', true)}<div style="font-weight:700">Any face-down aspects on ${bf}?</div>
+    body = `${grouphead('2 · Determine Behavior', true)}
+      <div class="hint"><p>Following the instructions on its behavior card, the Dragonborn will either roll a dragon die, Attack with a face up aspect, or Pass.</p></div>
+      <div style="font-weight:700">Are there one or more face down aspects on ${bf}?</div>
       <div class="grid2"><button class="bigbtn center" data-act="dstep" data-v="roll"><span class="bt">Yes</span></button><button class="bigbtn parchbtn center" data-act="dstep" data-v="none"><span class="bt">No</span></button></div>`;
   } else if (st.step === 'roll') {
-    body = `${grouphead('2 · Roll 1 basic dragon die', true)}<div>Which symbol came up?</div>
-      <div class="faces">${[['power', 'Power'], ['class', 'Class'], ['basic', 'Basic']].map(([f, l]) => `<button data-act="dface" data-v="${f}">${img(`img/dice/dragon-${f}.webp`, l)}${l}</button>`).join('')}</div>
-      <div class="small muted">The die stays in the active pool on the side rolled.</div>`;
+    body = `${grouphead('2 · Determine Behavior: Roll', true)}
+      <div class="hint"><p>If there are one or more face down aspects on the Dragonborn’s battlefield, the Dragonborn will roll 1 basic dragon die and take the corresponding main/side actions listed on the behavior card.</p>
+        ${note('The rolled die remains in the active pool on the side that was rolled.')}</div>
+      <div>Which symbol came up?</div>
+      <div class="faces">${[['power', 'Power'], ['class', 'Class'], ['basic', 'Basic']].map(([f, l]) => `<button data-act="dface" data-v="${f}">${img(`img/dice/dragon-${f}.webp`, l)}${l}</button>`).join('')}</div>`;
+  } else if (st.face) {
+    body = `${grouphead('2 · Determine Behavior: Roll', true)}
+      <div class="result"><div class="row">${sym('d' + st.face)}<span class="lbl">Rolled ${st.face}</span></div>
+        <p>Find the ${st.face} symbol on the behavior card and take the ${sym('main')} main and ${sym('side')} side actions listed there.</p></div>
+      ${attackHow}${revealHow}
+      <button class="bigbtn center" data-act="dout" data-v="act"><span class="bt">Turn done</span></button>`;
   } else {
-    const b = st.face ? BEHAVIOUR[st.face] : BEHAVIOUR.none;
-    body = `<div class="result">${st.face ? `<div class="row">${sym('d' + st.face)}<span class="lbl">Rolled ${st.face}</span></div>` : '<span class="lbl">No face-down aspects</span>'}
-        <div class="lbl" style="margin-top:6px">${sym('main')} Main action</div><p>${esc(b.main)}</p>${b.side ? `<div class="lbl">${sym('side')} Side action</div><p>${esc(b.side)}</p>` : ''}</div>
-      ${st.face === 'class' ? `<div class="hint"><b>Activate its ready spell:</b> resolve the Activated box of its current ready spell. If it is exhausted, remove 1 exhaustion token from it instead.</div>` : ''}
-      <details open><summary>How the Dragonborn attacks</summary><p>Look at the leftmost unit that can attack (or the revealed one) and follow its intent icon:</p>
-        <ul><li>${sym('center')} <b>Center:</b> it and every other center-icon aspect that can attack target ${esc(vs.name)}’s Phoenixborn.</li>
-        <li>${sym('left')} ${sym('right')} <b>Left / Right:</b> only this unit attacks ${esc(vs.name)}’s leftmost / rightmost unit it can target; with none, the Phoenixborn.</li>
-        <li><b>No icon:</b> an aspect with no intent icon cannot attack.</li></ul><p>${two ? `Only ${esc(vs.name)} may declare blockers or a guard.` : 'Declare blockers or a guard as normal.'}</p></details>
-      <details><summary>How to Reveal</summary><p>Flip the leftmost face-down aspect on ${bf}. A status ability comes in with status tokens equal to its circles.</p></details>
-      ${st.face ? '<button class="bigbtn center" data-act="dout" data-v="act"><span class="bt">Turn done</span></button>' : '<div class="grid2"><button class="bigbtn center" data-act="dout" data-v="act"><span class="bt">It attacked</span></button><button class="bigbtn parchbtn center" data-act="dout" data-v="pass"><span class="bt">It passed</span></button></div>'}`;
+    body = `${grouphead('2 · Determine Behavior', true)}
+      <div class="hint"><p><b>Attack:</b> If there are no face down aspects, the Dragonborn will take an Attack main action with its leftmost unit that can attack.</p>
+        <p><b>Pass:</b> If there are no face down aspects and no units that can attack, the Dragonborn will take a Pass main action.</p></div>
+      ${attackHow}
+      <div class="grid2"><button class="bigbtn center" data-act="dout" data-v="act"><span class="bt">It attacked</span></button><button class="bigbtn parchbtn center" data-act="dout" data-v="pass"><span class="bt">It passed</span></button></div>`;
   }
   return `<div class="parch stack tight">
-    <div class="who">${img(d.art, '')}<div class="grow"><div class="nm">${esc(d.name)}</div><div class="sb">${two ? `Turn ${cur.sub + 1} of 2 · against ${esc(vs.name)}` : 'Dragonborn turn'}</div></div>${q(20)}</div>
+    <div class="who">${img(d.art, '')}<div class="grow"><div class="nm">Dragonborn turn</div><div class="sb">${two ? `Turn ${cur.sub + 1} of 2 · against ${esc(vs.name)}` : esc(d.name)}</div></div>${q(20)}</div>
     ${body}</div>`;
 }
 function turnsBody() {
