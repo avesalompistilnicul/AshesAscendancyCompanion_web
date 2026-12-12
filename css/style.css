@@ -303,3 +303,9 @@ select option{color:#000}
 .chal.pbt{padding:8px 4px}
 .chal.pbt img{width:54px;height:54px;border-radius:50%;object-fit:cover}
 .chal.pbt .oth{display:flex;align-items:center;justify-content:center;width:54px;height:54px;margin:0 auto 6px;border-radius:50%;border:1px dashed rgba(236,192,106,.5);font:700 1.6em var(--title);color:var(--gold)}
+/* align symbols with their text */
+.sym,.sym.plain{vertical-align:middle;margin-top:-.2em;margin-bottom:-.1em}
+.grouphead .t:has(.sym),.actbtn .at:has(.sym){display:inline-flex;align-items:center;gap:.35em;flex-wrap:wrap}
+.grouphead .t .sym,.actbtn .at .sym{margin:0;width:1.45em;height:1.45em}
+.lbl:has(.sym){display:flex;align-items:center;gap:.35em}
+.lbl .sym{margin:0}
