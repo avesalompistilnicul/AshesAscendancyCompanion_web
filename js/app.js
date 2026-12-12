@@ -55,7 +55,7 @@ function renderHome() {
       ${cont}
       ${goBtn('history', 'Games played', H.length ? `${plural(H.length, 'game')} recorded` : 'Results, Phoenixborn and who won', 'dark')}
       ${goBtn('rules', 'Rulebook', 'All 32 pages of the comprehensive rulebook', 'dark')}
-      ${goBtn('glossary', 'Glossary', 'Terms, dice powers and a turn summary', 'dark span2')}
+      ${goBtn('glossary', 'Glossary', 'Terms and a turn summary', 'dark span2')}
     </div>
     <p class="footer-note">Unofficial, fan-made helper for Ashes Ascendancy.<br>Ashes, its rulebook and artwork belong to Plaid Hat Games.<br>Your games are saved in this browser only.</p>
   </div></main>`;
@@ -492,20 +492,13 @@ function renderGlossary() {
   if (gTab === 'terms') {
     body = `<input class="search" type="search" data-in="gq" placeholder="Search ${GLOSSARY.length} terms" value="${esc(gQuery)}" aria-label="Search the glossary">
       <div class="stack tight" id="terms">${termList(filterTerms(gQuery))}</div>`;
-  } else if (gTab === 'dice') {
-    body = `<div class="small muted">Spend a side action and exhaust a die showing its power symbol to use its power. Power pays for class or basic; class pays for basic.</div>
-      ${DICE.map(d => `<div class="panel hrow">${img(`img/dice/${d.id}.webp`, d.name)}<div><div class="ht">${d.name}</div><div class="hs">${esc(d.power)}</div></div></div>`).join('')}
-      ${grouphead('Dragon dice', true)}
-      ${[['power', 'Power'], ['class', 'Class'], ['basic', 'Basic']].map(([f, l]) => `<div class="parch hrow">${img(`img/dice/dragon-${f}.webp`, l)}<div><div class="ht" style="color:var(--crimson)">${l} symbol</div><div class="hs" style="color:var(--ink)">${esc(BEHAVIOUR[f].main)}${BEHAVIOUR[f].side ? ' Side: ' + esc(BEHAVIOUR[f].side) : ''}</div></div></div>`).join('')}
-      ${grouphead('Tokens')}
-      <div class="panel tokens"><div>${tok('wound')} Wound</div><div>${tok('exhaustion')} Exhaustion</div><div>${tok('status')} Status</div><div>${tok('first-player')} First player</div><div>${tok('threat')} Threat</div></div>`;
   } else {
     body = `<div class="panel stack tight">${sechead('Round', '', 9)}<ol style="margin:0;padding-left:1.2em"><li><b>Dragon</b> (PvE, not round 1): cleanse, gain status, replenish aspects, progress.</li><li><b>Prepare:</b> roll dice, discard, draw to 5.</li><li><b>Player turns:</b> alternate until everyone passes in a row.</li><li><b>Recovery:</b> recover, remove exhaustion, exhaust dice, end of round.</li></ol></div>
       <div class="panel stack tight">${sechead('Your turn', '', 11)}<div><b>One main action</b> (required): pay a cost, attack or pass.<br><b>One side action</b> (optional): pay a cost, dice power or meditate.<br>Either order. One reaction per player per turn.</div></div>
       <div class="parch stack tight">${sechead('<span style="color:var(--crimson)">Dragonborn turn</span>', '', 20)}<ol style="margin:0;padding-left:1.2em"><li>Status abilities: its own card, then aspects left to right.</li><li>Face-down aspects? Roll 1 basic dragon die and follow the behaviour card. None? Attack with the leftmost unit that can, otherwise pass.</li></ol></div>
       <div class="panel stack tight">${sechead('End of game', '', 11)}<div>Wounds equal to or greater than its life value: that Phoenixborn or Dragonborn loses. In co-op, if either Phoenixborn falls, both players lose.</div></div>`;
   }
-  screen('Glossary', 'home', `<div class="seg full" role="tablist">${[['terms', 'Terms'], ['dice', 'Dice & tokens'], ['turn', 'Turn summary']].map(([k, l]) => `<button role="tab" aria-selected="${gTab === k}" class="${gTab === k ? 'on' : ''}" data-act="gtab" data-v="${k}">${l}</button>`).join('')}</div>${body}`, 'Menu');
+  screen('Glossary', 'home', `<div class="seg full" role="tablist">${[['terms', 'Terms'], ['turn', 'Turn summary']].map(([k, l]) => `<button role="tab" aria-selected="${gTab === k}" class="${gTab === k ? 'on' : ''}" data-act="gtab" data-v="${k}">${l}</button>`).join('')}</div>${body}`, 'Menu');
 }
 
 /* ---------- games played ---------- */
