@@ -95,49 +95,50 @@ const tog = on => `<span class="tog">${on ? '✓' : ''}</span>`;
 function renderNew() {
   if (!D || !MODES[D.mode]) { D = newDraft('solo'); persist(); }
   const m = MODES[D.mode];
-  const modeCards = Object.entries(MODES).map(([k, x]) => {
-    const pics = k === 'solo' ? [PHOENIXBORN[0].portrait, DRAGONBORN[0].portrait] : k === 'coop' ? [PHOENIXBORN[1].portrait, DRAGONBORN[0].portrait] : [PHOENIXBORN[0].portrait, PHOENIXBORN[1].portrait];
-    return `<button class="panel selcard ${D.mode === k ? 'on' : 'off'}" data-act="mode" data-v="${k}" aria-pressed="${D.mode === k}">
-      <span class="art pair">${pics.map(s => img(s, '')).join('')}</span>
-      <span class="txt"><span class="tt" style="display:block">${x.long}</span><span class="ts">${x.sub}</span></span>${tog(D.mode === k)}</button>`;
-  }).join('');
-  const pbCards = (p, i) => PHOENIXBORN.map(pb => `
-    <button class="panel selcard ${p.pb === pb.id ? 'on' : 'off'}" data-act="pickpb" data-i="${i}" data-v="${pb.id}" aria-pressed="${p.pb === pb.id}">
-      ${img(pb.portrait, pb.name, 'art')}<span class="txt"><span class="tt" style="display:block">${esc(pb.name)}</span>
-      <span class="ts">Life ${pb.life} · Battlefield ${pb.battlefield} · Spellboard ${pb.spellboard}</span></span>${tog(p.pb === pb.id)}</button>`).join('') + `
-    <button class="panel selcard ${p.pb === 'other' ? 'on' : 'off'}" data-act="pickpb" data-i="${i}" data-v="other" aria-pressed="${p.pb === 'other'}">
-      <span class="txt" style="padding-left:14px"><span class="tt" style="display:block">Other Phoenixborn</span><span class="ts">From an expansion: type its name</span></span>${tog(p.pb === 'other')}</button>
-    ${p.pb === 'other' ? `<div class="field"><label for="pc${i}">Name</label><input id="pc${i}" data-in="pcustom" data-i="${i}" value="${esc(p.custom)}"></div>` : ''}`;
-  const players = D.players.map((p, i) => `<div class="stack tight">
-      ${grouphead(m.players > 1 ? `Player ${i + 1}` : 'You')}
-      <div class="field"><label for="pn${i}">Name</label><input id="pn${i}" data-in="pname" data-i="${i}" value="${esc(p.name)}" autocomplete="off"></div>
-      ${pbCards(p, i)}</div>`).join('');
-  const tokens = threatTokens(D);
-  const diffImg = { standard: 'img/dice/dragon-basic.webp', heroic: 'img/tokens/threat.webp', campaign: 'img/dice/dragon-class.webp' };
-  const dragon = m.pve ? `
-    ${sechead('Dragonborn', 'Your shared enemy.', 6)}
-    ${DRAGONBORN.map(d => `<button class="panel selcard ${D.dragon === d.id ? 'on' : 'off'}" data-act="pickdb" data-v="${d.id}" aria-pressed="${D.dragon === d.id}">
-      ${img(d.portrait, d.name, 'art')}<span class="txt"><span class="tt" style="display:block">${esc(d.name)}</span><span class="ts">${esc(d.title)}</span></span>${tog(D.dragon === d.id)}</button>`).join('')}
-    <button class="panel selcard ${D.dragon === 'other' ? 'on' : 'off'}" data-act="pickdb" data-v="other" aria-pressed="${D.dragon === 'other'}"><span class="txt" style="padding-left:14px"><span class="tt" style="display:block">Other Dragonborn</span><span class="ts">From an expansion</span></span>${tog(D.dragon === 'other')}</button>
-    ${D.dragon === 'other' ? `<div class="field"><label for="dn">Dragonborn name</label><input id="dn" data-in="dname" value="${esc(D.dName)}"></div>` : ''}
-    <div class="field"><label for="dt">Threat value</label><input id="dt" type="number" inputmode="numeric" min="1" data-in="dthreat" value="${esc(D.dThreat)}"></div>
-    <p class="small muted" style="margin:0">${m.players === 2 ? `Two players use the ${sym('two')} 2-player side of the Dragonborn card: check its threat value there.` : 'Values from the 1-player side of the card.'}</p>
-    ${sechead('Difficulty', 'Threat tokens raise the Dragonborn’s threat value.', 9)}
-    <div class="row">${DIFFICULTY.map(x => `<button class="chal ${D.difficulty === x.id ? 'sel' : ''}" data-act="pickdiff" data-v="${x.id}" aria-pressed="${D.difficulty === x.id}">
-      ${img(diffImg[x.id], '')}<div class="tt">${x.name}</div><div class="ts">${x.id === 'campaign' ? '+1 per win' : x.note}</div></button>`).join('')}</div>
-    ${D.difficulty === 'campaign' ? `<div class="grid2"><div class="field"><label for="cw">Games won so far</label>
-        <select id="cw" data-in="cwins">${[0, 1, 2].map(n => `<option ${Number(D.campaignWins) === n ? 'selected' : ''}>${n}</option>`).join('')}</select></div>
-        <div class="field"><label for="ch">Campaign</label><select id="ch" data-in="cheroic"><option value="0">Standard</option><option value="1" ${D.campaignHeroic ? 'selected' : ''}>Heroic</option></select></div></div>` : ''}
-    <div class="chips"><span class="chip">${tok('threat')} ${plural(tokens, 'threat token')}</span><span class="chip ice">Threat value ${Number(D.dThreat) + tokens}</span></div>` : '';
-  screen('New game', 'home', `
-    <div class="panel t-ember"><div class="title t-xl" style="color:var(--ember)">New game</div><div class="muted">Pick the mode, your Phoenixborn${m.pve ? ', the Dragonborn and the difficulty' : ''}, then set up and play.</div></div>
-    ${sechead('Game mode', '', 3)}
-    <div class="stack tight">${modeCards}</div>
-    ${sechead(m.players > 1 ? 'Players' : 'Player', 'Each player picks a Phoenixborn.', 4)}
-    <div class="stack">${players}</div>
-    ${dragon}
-    ${G ? '<p class="small muted center" style="margin:0">Starting replaces the game in progress.</p>' : ''}
-    ${big('begin', 'Begin setup', `${m.pve ? 17 : 7} steps for ${m.pve ? 'you and the Dragonborn' : 'both players'}`, 'flame')}`, 'Menu');
+  const steps = m.pve ? ['mode', 'players', 'dragon', 'difficulty'] : ['mode', 'players'];
+  const si = Math.min(D.step || 0, steps.length - 1), step = steps[si], last = si === steps.length - 1;
+  const names = { mode: 'Game mode', players: m.players > 1 ? 'Players' : 'Your Phoenixborn', dragon: 'Dragonborn', difficulty: 'Difficulty' };
+  const dots = `<div class="wiz">${steps.map((k, i) => `<button class="wd ${i === si ? 'cur' : i < si ? 'ok' : ''}" data-act="wiz" data-v="${i}" ${i > si ? 'disabled' : ''} aria-current="${i === si}"><b>${i < si ? '✓' : i + 1}</b>${{ mode: 'Mode', players: m.players > 1 ? 'Players' : 'Player', dragon: 'Dragonborn', difficulty: 'Difficulty' }[k]}</button>`).join('')}</div>`;
+  let body = '';
+  if (step === 'mode') {
+    body = sechead('Game mode', 'Tap a mode to continue.', 3) + `<div class="stack tight">${Object.entries(MODES).map(([k, x]) => {
+      const pics = k === 'solo' ? [PHOENIXBORN[0].portrait, DRAGONBORN[0].portrait] : k === 'coop' ? [PHOENIXBORN[1].portrait, DRAGONBORN[0].portrait] : [PHOENIXBORN[0].portrait, PHOENIXBORN[1].portrait];
+      return `<button class="panel selcard ${D.mode === k ? 'on' : 'off'}" data-act="mode" data-v="${k}" aria-pressed="${D.mode === k}">
+        <span class="art pair">${pics.map(src => img(src, '')).join('')}</span>
+        <span class="txt"><span class="tt" style="display:block">${x.long}</span><span class="ts">${x.sub}</span></span>${tog(D.mode === k)}</button>`;
+    }).join('')}</div>`;
+  } else if (step === 'players') {
+    body = sechead(names.players, m.players > 1 ? 'Each player picks a Phoenixborn.' : 'Pick your Phoenixborn.', 4) + D.players.map((p, i) => `<div class="panel stack tight">
+      <div class="field"><label for="pn${i}">${m.players > 1 ? `Player ${i + 1} name` : 'Your name'}</label><input id="pn${i}" data-in="pname" data-i="${i}" value="${esc(p.name)}" autocomplete="off"></div>
+      <div class="row pbrow">${PHOENIXBORN.map(pb => `<button class="chal pbt ${p.pb === pb.id ? 'sel' : ''}" data-act="pickpb" data-i="${i}" data-v="${pb.id}" aria-pressed="${p.pb === pb.id}">${img(pb.portrait, '')}<div class="tt">${esc(pb.name.split(' ')[0])}</div><div class="ts">${esc(pb.name.split(' ').slice(1).join(' '))}</div></button>`).join('')}
+        <button class="chal pbt ${p.pb === 'other' ? 'sel' : ''}" data-act="pickpb" data-i="${i}" data-v="other" aria-pressed="${p.pb === 'other'}"><span class="oth">+</span><div class="tt">Other</div><div class="ts">Expansion</div></button></div>
+      ${p.pb === 'other' ? `<div class="field"><label for="pc${i}">Phoenixborn name</label><input id="pc${i}" data-in="pcustom" data-i="${i}" value="${esc(p.custom)}"></div>` : ''}</div>`).join('');
+  } else if (step === 'dragon') {
+    body = sechead('Dragonborn', 'Your shared enemy.', 6) + `<div class="stack tight">
+      ${DRAGONBORN.map(d => `<button class="panel selcard ${D.dragon === d.id ? 'on' : 'off'}" data-act="pickdb" data-v="${d.id}" aria-pressed="${D.dragon === d.id}">
+        ${img(d.portrait, d.name, 'art')}<span class="txt"><span class="tt" style="display:block">${esc(d.name)}</span><span class="ts">${esc(d.title)}</span></span>${tog(D.dragon === d.id)}</button>`).join('')}
+      <button class="panel selcard ${D.dragon === 'other' ? 'on' : 'off'}" data-act="pickdb" data-v="other" aria-pressed="${D.dragon === 'other'}"><span class="txt" style="padding-left:14px"><span class="tt" style="display:block">Other Dragonborn</span><span class="ts">From an expansion</span></span>${tog(D.dragon === 'other')}</button></div>
+      ${D.dragon === 'other' ? `<div class="field"><label for="dn">Dragonborn name</label><input id="dn" data-in="dname" value="${esc(D.dName)}"></div>` : ''}
+      <div class="field"><label for="dt">Threat value</label><input id="dt" type="number" inputmode="numeric" min="1" data-in="dthreat" value="${esc(D.dThreat)}"></div>
+      <p class="small muted" style="margin:0">${m.players === 2 ? `Two players use the ${sym('two')} 2-player side of the Dragonborn card: check its threat value there.` : 'Value from the 1-player side of the card.'}</p>`;
+  } else {
+    const tokens = threatTokens(D);
+    const diffImg = { standard: 'img/dice/dragon-basic.webp', heroic: 'img/tokens/threat.webp', campaign: 'img/dice/dragon-class.webp' };
+    body = sechead('Difficulty', 'Threat tokens raise the Dragonborn’s threat value.', 9) + `
+      <div class="row">${DIFFICULTY.map(x => `<button class="chal ${D.difficulty === x.id ? 'sel' : ''}" data-act="pickdiff" data-v="${x.id}" aria-pressed="${D.difficulty === x.id}">
+        ${img(diffImg[x.id], '')}<div class="tt">${x.name}</div><div class="ts">${x.id === 'campaign' ? '+1 per win' : x.note}</div></button>`).join('')}</div>
+      ${D.difficulty === 'campaign' ? `<div class="grid2"><div class="field"><label for="cw">Games won so far</label>
+          <select id="cw" data-in="cwins">${[0, 1, 2].map(n => `<option ${Number(D.campaignWins) === n ? 'selected' : ''}>${n}</option>`).join('')}</select></div>
+          <div class="field"><label for="ch">Campaign</label><select id="ch" data-in="cheroic"><option value="0">Standard</option><option value="1" ${D.campaignHeroic ? 'selected' : ''}>Heroic</option></select></div></div>` : ''}
+      <div class="chips"><span class="chip">${tok('threat')} ${plural(tokens, 'threat token')}</span><span class="chip ice">Threat value ${Number(D.dThreat) + tokens}</span></div>`;
+  }
+  const summary = si > 0 ? `<div class="chips">${[m.long, si > 1 ? D.players.map(p => pbOf(p).name).join(' & ') : '', si > 2 ? (dbData(D.dragon) || { name: D.dName || 'Dragonborn' }).name : ''].filter(Boolean).map(t => `<span class="chip">${esc(t)}</span>`).join('')}</div>` : '';
+  const nav = step === 'mode' ? '' : `<div class="wiznav">
+      <button class="bigbtn dark center" data-act="wiz" data-v="${si - 1}"><span class="bt">‹ Back</span></button>
+      ${last ? `<button class="bigbtn flame center" data-act="begin"><span class="bt">Begin setup</span></button>` : `<button class="bigbtn flame center" data-act="wiz" data-v="${si + 1}"><span class="bt">Next ›</span></button>`}</div>
+    ${last && G ? '<p class="small muted center" style="margin:0">Starting replaces the game in progress.</p>' : ''}`;
+  screen('New game', 'home', `${dots}${summary}${body}${nav}`, 'Menu');
+  if (si > 0) { const bb = app.querySelector('.topbar .tb-btn'); bb.dataset.act = 'wiz'; bb.dataset.v = si - 1; bb.textContent = '‹ Back'; }
 }
 
 function pbOf(p) {
@@ -217,20 +218,20 @@ function stepCard(st, k, done) {
 function renderSetup() {
   if (!G) return go('home');
   const pve = MODES[G.mode].pve, steps = setupSteps(G);
-  const done = steps.filter((_, i) => G.setup[i]).length;
-  const shown = steps.map((st, i) => [st, i]).filter(([st]) => setupFilter === 'all' || (setupFilter === 'dragon' ? st.a === 'dragon' : st.a !== 'dragon'));
-  let last = '';
-  const list = shown.map(([st, i]) => {
-    const g = st.a === 'dragon' ? 'Dragonborn setup' : 'Player setup';
-    const h = g !== last ? grouphead(g, st.a === 'dragon') : ''; last = g;
-    return h + stepCard(st, `s${i}`, G.setup[i]);
-  }).join('');
-  screen('Setup', 'game', `
-    <div class="toolsrow">${pve ? `<div class="seg">${[['all', 'All'], ['players', 'Players'], ['dragon', 'Dragonborn']].map(([k, l]) => `<button class="${setupFilter === k ? 'on' : ''}" data-act="sfilter" data-v="${k}">${l}</button>`).join('')}</div>` : ''}
-      <button class="smallbtn checkall" data-act="checkall">${done === steps.length ? 'Uncheck all' : 'Check all'}</button></div>
-    <div><div class="small muted">${done} of ${steps.length} checked · tap a step to tick it</div><div class="progress" style="margin-top:6px"><div style="width:${(done / steps.length) * 100}%"></div></div></div>
-    <div class="stack tight">${list}</div>
-    ${big('startplay', done === steps.length ? 'Start round 1' : 'Go to the turn tracker', 'Round 1 begins with the prepare phase', done === steps.length ? 'flame' : 'dark')}`, 'Game');
+  const pages = pve ? [['players', 'Player setup'], ['dragon', 'Dragonborn setup']] : [['players', 'Player setup']];
+  const pi = Math.min(G.setupPage || 0, pages.length - 1), [pk, pt] = pages[pi], last = pi === pages.length - 1;
+  const mine = steps.map((st, i) => [st, i]).filter(([st]) => (st.a === 'dragon') === (pk === 'dragon'));
+  const done = mine.filter(([, i]) => G.setup[i]).length;
+  const dots = pages.length > 1 ? `<div class="wiz">${pages.map(([, t], i) => { const all = steps.map((st, j) => [st, j]).filter(([st]) => (st.a === 'dragon') === (i === 1)); const ok = all.every(([, j]) => G.setup[j]);
+    return `<button class="wd ${i === pi ? 'cur' : ok ? 'ok' : ''}" data-act="spage" data-v="${i}" aria-current="${i === pi}"><b>${ok && i !== pi ? '✓' : i + 1}</b>${t}</button>`; }).join('')}</div>` : '';
+  const nav = `<div class="wiznav">${pi > 0 ? `<button class="bigbtn dark center" data-act="spage" data-v="${pi - 1}"><span class="bt">‹ Back</span></button>` : ''}
+    ${last ? `<button class="bigbtn ${done === mine.length ? 'flame' : 'dark'} center${pi === 0 ? ' span2' : ''}" data-act="startplay"><span class="bt">Start round 1</span></button>` : `<button class="bigbtn flame center" data-act="spage" data-v="${pi + 1}"><span class="bt">Next: ${pages[pi + 1][1]} ›</span></button>`}</div>`;
+  screen('Setup', 'game', `${dots}
+    <div class="toolsrow"><div class="grow"><div class="small muted">${pt}: ${done} of ${mine.length} checked · tap a step to tick it</div><div class="progress" style="margin-top:6px"><div style="width:${(done / mine.length) * 100}%"></div></div></div>
+      <button class="smallbtn checkall" data-act="checkall" data-v="${pk}">${done === mine.length ? 'Uncheck all' : 'Check all'}</button></div>
+    <div class="stack tight">${mine.map(([st, i]) => stepCard(st, `s${i}`, G.setup[i])).join('')}</div>
+    ${nav}`, 'Game');
+  if (pi > 0) { const bb = app.querySelector('.topbar .tb-btn'); bb.dataset.act = 'spage'; bb.dataset.v = pi - 1; bb.textContent = '‹ Back'; }
 }
 
 /* ---------- turn tracker ---------- */
@@ -550,10 +551,11 @@ window.addEventListener('hashchange', () => { closeModal(); render(); scrollTo(0
 function onAct(el, e) {
   const a = el.dataset.act, v = el.dataset.v, i = Number(el.dataset.i);
   switch (a) {
-    case 'go': go(v); return;
+    case 'go': if (v === 'new' && D) { D.step = 0; persist(); } go(v); return;
     case 'rule': openRule(Number(v)); return;
     case 'closemodal': closeModal(); return;
-    case 'mode': D = newDraft(v); break;
+    case 'mode': D = newDraft(v); D.step = 1; persist(); render(); scrollTo(0, 0); return;
+    case 'wiz': D.step = Math.max(0, Number(v)); persist(); render(); scrollTo(0, 0); return;
     case 'pickpb': D.players[i].pb = v; break;
     case 'pickdb': D.dragon = v; { const d = dbData(v); if (d) { D.dLife = d.life; D.dThreat = d.threat; } } break;
     case 'pickdiff': D.difficulty = v; break;
@@ -564,8 +566,8 @@ function onAct(el, e) {
       if (k[0] === 's') { const n = Number(k.slice(1)); G.setup[n] = !G.setup[n]; } else G.checks[k.slice(1)] = !G.checks[k.slice(1)];
       break;
     }
-    case 'sfilter': setupFilter = v; break;
-    case 'checkall': { const n = setupSteps(G).length, all = Object.values(G.setup).filter(Boolean).length === n; for (let j = 0; j < n; j++) G.setup[j] = !all; break; }
+    case 'spage': G.setupPage = Math.max(0, Number(v)); persist(); render(); scrollTo(0, 0); return;
+    case 'checkall': { const ids = setupSteps(G).map((st, j) => [st, j]).filter(([st]) => (st.a === 'dragon') === (v === 'dragon')).map(([, j]) => j), all = ids.every(j => G.setup[j]); ids.forEach(j => { G.setup[j] = !all; }); break; }
     case 'startplay': G.stage = 'play'; persist(); go('play'); return;
     case 'phase': G.phase = v; if (v === 'turns' && !G.first) G.first = MODES[G.mode].pve ? 'players' : 'p0'; break;
     case 'nextphase': nextPhase(); return;

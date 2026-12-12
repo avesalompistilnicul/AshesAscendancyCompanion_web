@@ -290,3 +290,16 @@ select option{color:#000}
 .modal.dialog .hint{border-left:0;background:none;padding:0;font-size:1em}
 .modal-head:not(:has(.tb-btn)) .side{min-width:0}
 .modal-head:not(:has(.tb-btn)) .mt{white-space:normal}
+/* wizards */
+.wiz{display:flex;gap:6px}
+.wiz .wd{flex:1;display:flex;flex-direction:column;align-items:center;gap:3px;padding:7px 2px;border-radius:10px;background:rgba(42,21,17,.8);border:1px solid rgba(236,192,106,.25);font:700 .66em var(--title);text-transform:uppercase;letter-spacing:.04em;color:rgba(255,244,230,.6)}
+.wiz .wd b{display:flex;align-items:center;justify-content:center;width:22px;height:22px;border-radius:50%;border:1px solid currentColor;font-size:1.15em}
+.wiz .wd.ok{color:var(--ok)}
+.wiz .wd.cur{color:var(--night);background:linear-gradient(135deg,var(--gold),var(--flame));border-color:var(--gold)}
+.wiz .wd:disabled{opacity:.5}
+.wiznav{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.wiznav .span2{grid-column:1/-1}
+.pbrow{gap:8px}
+.chal.pbt{padding:8px 4px}
+.chal.pbt img{width:54px;height:54px;border-radius:50%;object-fit:cover}
+.chal.pbt .oth{display:flex;align-items:center;justify-content:center;width:54px;height:54px;margin:0 auto 6px;border-radius:50%;border:1px dashed rgba(236,192,106,.5);font:700 1.6em var(--title);color:var(--gold)}
