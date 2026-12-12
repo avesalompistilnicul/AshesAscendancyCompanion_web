@@ -10,7 +10,7 @@ let G = load('aa.game', null);          // game in progress
 let H = load('aa.history', []);         // finished games
 let D = load('aa.draft', null);         // new game being configured
 let page = load('aa.page', 1);          // rulebook page
-let gTab = 'terms', gQuery = '';
+let gTab = 'terms', gQuery = '', zoom = false;
 const persist = () => { save('aa.game', G); save('aa.history', H); save('aa.draft', D); };
 
 const MODES = {
@@ -385,7 +385,7 @@ function endTurn() {
   t.log.push(txt);
   t.n++;
   t.cur = freshTurn(sides()[t.n % 2]);
-  persist(); render();
+  persist(); render(); focusPhase();
 }
 
 function nextPhase() {
@@ -469,8 +469,9 @@ function renderRules() {
       <div>
         <div class="pager"><button data-act="page" data-v="${n - 1}" ${n <= 1 ? 'disabled' : ''} aria-label="Previous page">‹</button>
           <select data-in="page" aria-label="Go to page">${RULES_TOC.map(([p, t]) => `<option value="${p}" ${p === n ? 'selected' : ''}>${p} · ${esc(t)}</option>`).join('')}</select>
-          <button data-act="page" data-v="${n + 1}" ${n >= 32 ? 'disabled' : ''} aria-label="Next page">›</button></div>
-        <div class="pagebox">${img(`rules/pages/p-${String(n).padStart(2, '0')}.webp`, `Rulebook page ${n}: ${sec ? sec[1] : ''}`)}</div>
+          <button data-act="page" data-v="${n + 1}" ${n >= 32 ? 'disabled' : ''} aria-label="Next page">›</button>
+          <button class="zoombtn" data-act="zoom" aria-pressed="${zoom}">${zoom ? 'Fit' : 'Zoom'}</button></div>
+        <div class="pagebox ${zoom ? 'zoom' : ''}">${img(`rules/pages/p-${String(n).padStart(2, '0')}.webp`, `Rulebook page ${n}: ${sec ? sec[1] : ''}`)}</div>
       </div>
     </div></div>`;
   if (pdfOk === null) fetch('rules/ashes-ascendancy-rules.pdf', { method: 'HEAD' }).then(r => { pdfOk = r.ok; if (pdfOk && location.hash === '#rules') renderRules(); }).catch(() => { pdfOk = false; });
@@ -561,7 +562,7 @@ function onAct(el) {
     case 'undoturn': G.t = JSON.parse(G.t.prev); break;
     case 'dstep': { const st = G.t.cur.subs[G.t.cur.sub]; if (v === 'none') { st.step = 'res'; st.face = null; } else st.step = v; break; }
     case 'dface': { const st = G.t.cur.subs[G.t.cur.sub]; st.face = v; st.step = 'res'; break; }
-    case 'dout': { const c = G.t.cur; c.subs[c.sub].out = v; if (c.sub < c.subs.length - 1) c.sub++; else { endTurn(); return; } break; }
+    case 'dout': { const c = G.t.cur; c.subs[c.sub].out = v; if (c.sub < c.subs.length - 1) { c.sub++; persist(); render(); focusPhase(); return; } endTurn(); return; }
     case 'wound': {
       const id = el.dataset.id, who = id === 'd' ? G.dragon : G.players[Number(id[1])];
       who.wounds = Math.max(0, who.wounds + Number(v)); persist(); render();
@@ -584,10 +585,15 @@ function onAct(el) {
     case 'closemodal': closeModal(); return;
     case 'page': page = Math.min(32, Math.max(1, Number(v))); save('aa.page', page); if (location.hash !== '#rules') { location.hash = 'rules'; return; } renderRules(); scrollTo(0, 0); return;
     case 'gtab': gTab = v; break;
+    case 'zoom': zoom = !zoom; renderRules(); return;
     case 'delgame': H = H.filter(g => String(g.id) !== v); break;
     default: return;
   }
   persist(); render();
+}
+function focusPhase() {
+  const ph = view.querySelector('.phase');
+  if (ph && ph.getBoundingClientRect().top < 56) ph.scrollIntoView({ block: 'start' });
 }
 document.addEventListener('click', e => {
   const el = e.target.closest('[data-act]');
