@@ -1,0 +1,29 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Ashes Ascendancy companion</title>
+<meta name="claude:search" content="A table-side companion app for the Ashes Ascendancy card game. Pick solo or co-op against a Dragonborn, or player versus player, then follow a step-by-step setup checklist and a guided round and turn flow with wound, threat and stamina trackers. Includes the rulebook pages, a glossary, dice powers and a log of games played. Styled like the rulebook: parchment pages, gold headings and fiery cover art.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Cinzel:wght@500;700&family=Marcellus&family=Alegreya+Sans:ital,wght@0,400;0,500;0,700;1,400&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="css/style.css">
+<link rel="icon" href="img/dice/dragon-basic.webp">
+</head>
+<body>
+<header class="top">
+  <a class="brand" href="#home" aria-label="Home"><span class="logo">A·S·H·E·S</span><span class="sub">Ascendancy companion</span></a>
+  <nav class="tabs" aria-label="Main">
+    <a href="#home" data-tab="home"><svg viewBox="0 0 24 24"><path d="M12 2c2 4 6 6 6 11a6 6 0 0 1-12 0c0-3 2-5 3-7 0 2 1 3 2 3 0-3 0-5 1-7z"/></svg><span>Play</span></a>
+    <a href="#rules" data-tab="rules"><svg viewBox="0 0 24 24"><path d="M4 4h7a3 3 0 0 1 3 3v13a2 2 0 0 0-2-2H4zM20 4h-3a3 3 0 0 0-3 3v13a2 2 0 0 1 2-2h4z"/></svg><span>Rules</span></a>
+    <a href="#glossary" data-tab="glossary"><svg viewBox="0 0 24 24"><path d="M11 4a7 7 0 1 0 4.2 12.6L20 21.4l1.4-1.4-4.8-4.8A7 7 0 0 0 11 4zm0 2a5 5 0 1 1 0 10 5 5 0 0 1 0-10z"/></svg><span>Glossary</span></a>
+    <a href="#history" data-tab="history"><svg viewBox="0 0 24 24"><path d="M5 3h14v18l-7-4-7 4z"/></svg><span>Games</span></a>
+  </nav>
+</header>
+<main id="view" tabindex="-1"><p class="loading">Loading…</p></main>
+<div id="modal" class="modal" hidden><div class="sheet" role="dialog" aria-modal="true"></div></div>
+<script src="js/data.js"></script>
+<script src="js/app.js"></script>
+</body>
+</html>
