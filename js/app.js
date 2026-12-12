@@ -247,7 +247,7 @@ function roundPanel() {
   const first = G.first ? sideName(G, G.first) : 'not chosen yet';
   return `<div class="panel t-ember stack tight">
     <div class="row"><div class="grow"><div class="title t-xl" style="color:var(--ember)">Round ${G.round}</div>
-      <div class="small">${tok('first-player')} First player: <b>${esc(first)}</b></div></div>${q(10)}</div>
+      <div class="small">${tok('first-player')} First player: <b>${esc(first)}</b></div></div><button class="smallbtn" data-act="endgame">End game</button>${q(10)}</div>
     ${rows}</div>`;
 }
 function phaseBar() {
@@ -504,19 +504,19 @@ function openModal(title, body, cls = '', closeBtn = true) {
 }
 function closeModal() { if (modalEl) { modalEl.remove(); modalEl = null; document.body.style.overflow = ''; } }
 
-function checkDefeat(id) {
-  const who = id === 'd' ? G.dragon : G.players[Number(id[1])];
-  if (who.wounds < who.life) return;
-  const name = id === 'd' ? G.dragon.name : who.pbName;
-  showEnd(`${name} has wounds equal to its life value.`, id === 'd' ? 'win' : MODES[G.mode].pve ? 'loss' : `p${1 - Number(id[1])}`);
-}
-function showEnd(msg = '', suggest = null) {
+let endPick = null;
+function showEnd(msg = '', keepNotes = '') {
   const pve = MODES[G.mode].pve;
-  const opts = pve ? [['win', `Victory over ${G.dragon.name}`], ['loss', 'Defeat']] : G.players.map((p, i) => [`p${i}`, `${p.name} won`]);
+  const opts = pve ? [['win', `The players won`, `${G.dragon.name} was defeated`], ['loss', `${G.dragon.name} won`, 'The players were defeated']] : G.players.map((p, i) => [`p${i}`, `${p.name} won`, p.pbName]);
+  const pick = opts.find(o => o[0] === endPick);
   openModal('End game', `<div class="stack tight">${msg ? `<p style="margin:0">${esc(msg)}</p>` : ''}
-    ${opts.map(([v, l]) => `<button class="bigbtn ${v === (suggest || opts[0][0]) ? 'flame' : 'dark'} center" data-act="record" data-v="${v}"><span class="bt">${esc(l)}</span></button>`).join('')}
-    <div class="field"><label for="notes">Notes (optional)</label><textarea id="notes" rows="2"></textarea></div>
-    <div class="row"><button class="smallbtn danger" data-act="abandon">Abandon without saving</button><span class="grow"></span><button class="smallbtn" data-act="closemodal">Keep playing</button></div></div>`, 'dialog');
+    <div style="font-weight:700">Who won?</div>
+    ${opts.map(([v, l, sub]) => `<button class="panel selcard ${endPick === v ? 'on' : 'off'}" data-act="endpick" data-v="${v}" aria-pressed="${endPick === v}"><span class="txt" style="padding-left:14px"><span class="tt" style="display:block">${esc(l)}</span><span class="ts">${esc(sub)}</span></span>${tog(endPick === v)}</button>`).join('')}
+    <div class="field"><label for="notes">Notes (optional)</label><textarea id="notes" rows="2">${esc(keepNotes)}</textarea></div>
+    ${pick ? `<div class="hint">Log this game as <b>${esc(pick[1])}</b> after ${plural(G.round, 'round')}?</div>` : '<div class="small muted">Pick the winner, then confirm.</div>'}
+    <div class="grid2"><button class="bigbtn dark center" data-act="closemodal"><span class="bt">Keep playing</span></button>
+      <button class="bigbtn flame center" data-act="record" data-v="${endPick || ''}" ${pick ? '' : 'disabled'}><span class="bt">Log game</span></button></div>
+    <div class="center"><button class="smallbtn danger" data-act="abandon">Abandon without saving</button></div></div>`, 'dialog', false);
 }
 function record(res) {
   const notes = (document.getElementById('notes') || {}).value || '';
@@ -621,21 +621,15 @@ function onAct(el, e) {
     case 'dstep': { const st = G.t.cur.subs[G.t.cur.sub]; if (v === 'none') { st.step = 'res'; st.face = null; } else st.step = v; break; }
     case 'dface': { const st = G.t.cur.subs[G.t.cur.sub]; st.face = v; st.step = 'res'; break; }
     case 'dout': { const c = G.t.cur; c.subs[c.sub].out = v; if (c.sub < c.subs.length - 1) { c.sub++; persist(); render(); focusTop(); return; } endTurn(); return; }
-    case 'wound': {
-      const id = el.dataset.id, who = id === 'd' ? G.dragon : G.players[Number(id[1])];
-      who.wounds = Math.max(0, who.wounds + Number(v)); persist(); render();
-      if (Number(v) > 0) checkDefeat(id);
-      return;
-    }
-    case 'spell': if (G.dragon.spell < 2) G.dragon.spell++; break;
     case 'stamina':
       if (G.dragon.stamina > 0) G.dragon.stamina--;
       persist(); render();
       if (G.dragon.stamina === 0) openModal(`${G.dragon.name} is fatigued`, '<ul style="margin:0;padding-left:1.2em"><li>Effects cannot make it draw cards.</li><li>Each card discarded off the top of its draw pile puts 1 wound on it.</li><li>When its draw pile empties: 1 exhaustion token on it, then shuffle its discard pile into a new draw pile.</li><li>For all other effects, its draw pile counts as empty.</li></ul>', 'dialog');
       else openModal(`Stamina ${G.dragon.stamina}`, `<p style="margin:0">Turn the stamina card so Stamina ${G.dragon.stamina} is at the top. Shuffle ${esc(G.dragon.name)}’s discard pile into a new draw pile, keeping the stamina card beneath it.</p>`, 'dialog');
       return;
-    case 'endgame': showEnd(); return;
-    case 'record': record(v); return;
+    case 'endgame': endPick = null; showEnd(); return;
+    case 'endpick': { const n = (document.getElementById('notes') || {}).value || ''; endPick = v; showEnd('', n); return; }
+    case 'record': if (v) record(v); return;
     case 'abandon': G = null; closeModal(); persist(); go('home'); return;
     case 'page': page = Math.min(32, Math.max(1, Number(v))); save('aa.page', page); refreshViewer(); if (modalEl) modalEl.querySelector('.mt').textContent = `Rulebook · page ${page}`; return;
     case 'zoom': zoom = !zoom; refreshViewer(); return;
