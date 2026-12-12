@@ -48,7 +48,7 @@ function renderHome() {
     return goBtn('game', 'Continue game', `${esc(m.name)} ${esc(vs)} · ${G.stage === 'setup' ? 'setting up' : `round ${G.round}, ${PHASES[G.phase].toLowerCase()}`}`, 'flame');
   })() : `<button class="bigbtn dark" disabled><span class="grow"><span class="bt">Continue game</span><span class="bs" style="display:block">No saved game. Start a new game.</span></span></button>`;
   app.innerHTML = `<main class="wrap" style="padding-top:calc(14px + env(safe-area-inset-top))"><div class="stack">
-    <div class="logo">${img('img/art/scatha-kalani.webp', '')}<div class="lt"><div class="l1">ASHES</div><div class="l2">ASCENDANCY</div></div></div>
+    <div class="logo"><img src="img/art/title-art.webp" alt="Ashes Ascendancy"></div>
     <div class="subtitle-tag">Companion</div>
     <div class="menu-tiles stack">
       ${goBtn('new', 'New game', 'Solo or co-op vs the Dragonborn, or player vs player')}
