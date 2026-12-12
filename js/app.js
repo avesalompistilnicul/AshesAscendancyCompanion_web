@@ -39,6 +39,7 @@ const SYMBOLS = {
   dclass: ['Class dragon die face', 'img/dice/dragon-class.webp', 'The crown face. On the behaviour roll: activate the Dragonborn’s current ready spell, then reveal as a side action.', 7],
   dpower: ['Power dragon die face', 'img/dice/dragon-power.webp', 'The dragon head face. On the behaviour roll: reveal, then attack with the revealed aspect if able.', 7],
 };
+const symIcon = k => { const [t, src] = SYMBOLS[k]; return `<span class="sym plain" role="img" aria-label="${esc(t)}"><span style="-webkit-mask-image:url(${src});mask-image:url(${src})"></span></span>`; };
 const sym = k => { const [t, src] = SYMBOLS[k]; const mono = src.endsWith('.png');
   return `<button type="button" class="sym${mono ? '' : ' full'}" data-act="sym" data-v="${k}" aria-label="${esc(t)} symbol: what it means">${mono ? `<span style="-webkit-mask-image:url(${src});mask-image:url(${src})"></span>` : `<img src="${src}" alt="">`}</button>`; };
 const img = (src, alt = '', cls = '') => `<img src="${esc(src)}" alt="${esc(alt)}"${cls ? ` class="${cls}"` : ''} loading="lazy">`;
@@ -314,8 +315,21 @@ function freshTurn(side) {
 }
 function ensureTurns() { if (!G.t) G.t = { n: 0, streak: 0, log: [], cur: freshTurn(sides()[0]), prev: null }; }
 
-const MAIN = [['pay', 'Pay a cost', 'Play or activate a card'], ['attack', 'Attack', 'A Phoenixborn or a unit'], ['pass', 'Pass', 'Do nothing']];
-const SIDE = [['pay', 'Pay a cost', 'Side-action card'], ['dice', 'Dice power', 'Exhaust a power die'], ['meditate', 'Meditate', 'Discard to set a die'], ['none', 'None', 'Skip it']];
+const MAIN = [['pay', 'Pay a main action cost', 'Play or activate a card', 'main'], ['attack', 'Attack', 'A Phoenixborn or a unit'], ['pass', 'Pass', 'Do nothing']];
+const SIDE = [['pay', 'Pay a side action cost', 'Play or activate a card', 'side'], ['dice', 'Dice power', 'Exhaust a power die'], ['meditate', 'Meditate', 'Discard to set a die'], ['none', 'None', 'Skip it']];
+const actLabel = ([, l, , s]) => s ? `Pay a ${symIcon(s)} cost` : l;
+function actGrid(act, k, kind) {
+  const list = kind === 'main' ? MAIN : SIDE;
+  return `<div class="actiongrid">${list.map(o => { const on = act[kind] === o[0];
+    return `<button class="actbtn ${on ? 'sel' : ''}" aria-pressed="${on}" data-act="pickact" data-t="${kind}" data-k="${k}" data-v="${o[0]}"><span class="at">${actLabel(o)}${on ? ' <span class="okmark" aria-label="done">✓</span>' : ''}</span><span class="ac">${on ? 'Done' : o[2]}</span></button>`; }).join('')}</div>`;
+}
+function openAct(kind, k, v) {
+  const act = G.t.cur.acts[k], o = (kind === 'main' ? MAIN : SIDE).find(x => x[0] === v);
+  const hint = kind === 'main' ? mainHint(v) : sideHint(v, act.p);
+  if (!hint) { act[kind] = v; persist(); render(); return; }
+  openModal(o[1], `${hint}<div class="grid2" style="margin-top:14px"><button class="bigbtn dark center" data-act="closemodal"><span class="bt">Cancel</span></button>
+    <button class="bigbtn flame center" data-act="actdone" data-t="${kind}" data-k="${k}" data-v="${v}"><span class="bt">Done</span></button></div>`, 'dialog', false);
+}
 
 function mainHint(a) {
   const pve = MODES[G.mode].pve, two = G.players.length === 2;
@@ -347,11 +361,9 @@ function playerPanel(act, k) {
   return `<div class="panel stack tight">
     <div class="who">${img(p.art, '')}<div class="grow"><div class="nm">${esc(p.name)}</div><div class="sb">${esc(p.pbName)}</div></div>${q(11)}</div>
     ${grouphead(`${sym('main')} Main action · required`)}
-    <div class="actiongrid">${MAIN.map(([v, l, s]) => `<button class="actbtn ${act.main === v ? 'sel' : ''}" aria-pressed="${act.main === v}" data-act="main" data-k="${k}" data-v="${v}"><span class="at">${l}</span><span class="ac">${s}</span></button>`).join('')}</div>
-    ${mainHint(act.main)}
+    ${actGrid(act, k, 'main')}
     ${grouphead(`${sym('side')} Side action · optional`)}
-    <div class="actiongrid">${SIDE.map(([v, l, s]) => `<button class="actbtn ${act.side === v ? 'sel' : ''}" aria-pressed="${act.side === v}" data-act="side" data-k="${k}" data-v="${v}"><span class="at">${l}</span><span class="ac">${s}</span></button>`).join('')}</div>
-    ${sideHint(act.side, act.p)}
+    ${actGrid(act, k, 'side')}
   </div>`;
 }
 function dragonPanel(cur) {
@@ -436,17 +448,17 @@ function nextRound() {
 
 /* ---------- modals (bottom sheet on phones) ---------- */
 let modalEl = null;
-function openModal(title, body, cls = '') {
+function openModal(title, body, cls = '', closeBtn = true) {
   closeModal();
   modalEl = document.createElement('div');
   modalEl.className = 'modal-back';
   modalEl.innerHTML = `<div class="modal ${cls}" role="dialog" aria-modal="true" aria-label="${esc(title)}">
-    <div class="modal-head"><div class="side"></div><div class="mt">${esc(title)}</div><div class="side right"><button class="tb-btn" data-act="closemodal">Done</button></div></div>
+    <div class="modal-head"><div class="side"></div><div class="mt">${esc(title)}</div><div class="side right">${closeBtn ? '<button class="tb-btn" data-act="closemodal">Done</button>' : ''}</div></div>
     <div class="modal-body">${body}</div></div>`;
   modalEl.addEventListener('click', e => { if (e.target === modalEl) closeModal(); });
   document.body.appendChild(modalEl);
   document.body.style.overflow = 'hidden';
-  modalEl.querySelector('.tb-btn').focus();
+  (modalEl.querySelector('.tb-btn') || modalEl.querySelector('.modal-body button')).focus();
 }
 function closeModal() { if (modalEl) { modalEl.remove(); modalEl = null; document.body.style.overflow = ''; } }
 
@@ -559,8 +571,8 @@ function onAct(el, e) {
     case 'nextphase': nextPhase(); return;
     case 'nextround': nextRound(); return;
     case 'first': G.first = v; if (v === 'players') G.tokenPlayer = i; break;
-    case 'main': G.t.cur.acts[Number(el.dataset.k)].main = v; break;
-    case 'side': G.t.cur.acts[Number(el.dataset.k)].side = v; break;
+    case 'pickact': openAct(el.dataset.t, Number(el.dataset.k), v); return;
+    case 'actdone': G.t.cur.acts[Number(el.dataset.k)][el.dataset.t] = v; closeModal(); break;
     case 'endturn': endTurn(); return;
     case 'undoturn': G.t = JSON.parse(G.t.prev); break;
     case 'dstep': { const st = G.t.cur.subs[G.t.cur.sub]; if (v === 'none') { st.step = 'res'; st.face = null; } else st.step = v; break; }

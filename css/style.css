@@ -284,3 +284,9 @@ select option{color:#000}
 .modal.full .pagebox:not(.zoom) img{width:auto;height:auto;max-width:100%;max-height:100%;object-fit:contain}
 .modal.full .pagebox:not(.zoom){background:transparent}
 .modal.full .pagebox:not(.zoom) img{background:#fff;border-radius:6px}
+.sym.plain{cursor:default;border-color:rgba(236,192,106,.3);vertical-align:-.45em}
+.actbtn.sel .sym.plain{color:var(--gold-l);border-color:rgba(255,244,230,.5)}
+.okmark{color:var(--gold-l);margin-left:2px}
+.modal.dialog .hint{border-left:0;background:none;padding:0;font-size:1em}
+.modal-head:not(:has(.tb-btn)) .side{min-width:0}
+.modal-head:not(:has(.tb-btn)) .mt{white-space:normal}
