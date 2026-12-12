@@ -373,8 +373,8 @@ function dragonPanel(cur) {
   const dd = dbData(d.id);
   let body;
   if (st.step === 'status') {
-    body = `${grouphead('1 · Status abilities', true)}
-      <div class="hint">${esc(d.name)}’s own first${dd ? `: <i>${esc(dd.ability)}</i>` : ''}<br>Then its aspects on ${bf}, left to right.</div>
+    body = `${grouphead('1 · Resolve status abilities', true)}
+      <div class="hint">Resolve the status abilities on ${esc(d.name)}’s own card first, then those of its aspects on ${bf}, left to right.</div>
       <div class="hint">If the dragon dice have <b>no basic dice</b>: 1 status token on ${esc(d.name)}, then set all dragon dice to basic.</div>
       <button class="bigbtn parchbtn center" data-act="dstep" data-v="q"><span class="bt">Done</span></button>`;
   } else if (st.step === 'q') {
@@ -515,7 +515,7 @@ function renderGlossary() {
   } else {
     body = `<div class="panel stack tight">${sechead('Round', '', 9)}<ol style="margin:0;padding-left:1.2em"><li><b>Dragon</b> (PvE, not round 1): cleanse, gain status, replenish aspects, progress.</li><li><b>Prepare:</b> roll dice, discard, draw to 5.</li><li><b>Player turns:</b> alternate until everyone passes in a row.</li><li><b>Recovery:</b> recover, remove exhaustion, exhaust dice, end of round.</li></ol></div>
       <div class="panel stack tight">${sechead('Your turn', '', 11)}<div>${sym('main')} <b>One main action</b> (required): pay a cost, attack or pass.<br>${sym('side')} <b>One side action</b> (optional): pay a cost, dice power or meditate.<br>Either order. One reaction per player per turn.</div></div>
-      <div class="parch stack tight">${sechead('<span style="color:var(--crimson)">Dragonborn turn</span>', '', 20)}<ol style="margin:0;padding-left:1.2em"><li>Status abilities: its own card, then aspects left to right.</li><li>Face-down aspects? Roll 1 basic dragon die and follow the behaviour card. None? Attack with the leftmost unit that can, otherwise pass.</li></ol></div>
+      <div class="parch stack tight">${sechead('<span style="color:var(--crimson)">Dragonborn turn</span>', '', 20)}<ol style="margin:0;padding-left:1.2em"><li>Resolve status abilities: its own card, then aspects left to right.</li><li>Face-down aspects? Roll 1 basic dragon die and follow the behaviour card. None? Attack with the leftmost unit that can, otherwise pass.</li></ol></div>
       <div class="panel stack tight">${sechead('End of game', '', 11)}<div>Wounds equal to or greater than its life value: that Phoenixborn or Dragonborn loses. In co-op, if either Phoenixborn falls, both players lose.</div></div>`;
   }
   screen('Glossary', 'home', `<div class="seg full" role="tablist">${[['terms', 'Terms'], ['turn', 'Turn summary']].map(([k, l]) => `<button role="tab" aria-selected="${gTab === k}" class="${gTab === k ? 'on' : ''}" data-act="gtab" data-v="${k}">${l}</button>`).join('')}</div>${body}`, 'Menu');
