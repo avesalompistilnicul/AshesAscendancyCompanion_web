@@ -1,262 +1,297 @@
-/* Ashes Ascendancy companion: vanilla JS single page app. State lives in localStorage. */
+/* Ashes Ascendancy companion. Vanilla JS, screens routed on the URL hash, state in localStorage.
+   Screen layout follows the Core Worlds helper: menu of big buttons, top bar with Back and Rules,
+   checklists of step cards with ? buttons that open the rulebook page. */
 {
-const view = document.getElementById('view');
-const modal = document.getElementById('modal');
+const app = document.getElementById('app');
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const load = (k, d) => { try { const v = localStorage.getItem(k); return v ? JSON.parse(v) : d; } catch (e) { return d; } };
 const save = (k, v) => { try { v == null ? localStorage.removeItem(k) : localStorage.setItem(k, JSON.stringify(v)); } catch (e) { /* storage unavailable */ } };
 
-let G = load('aa.game', null);          // game in progress
-let H = load('aa.history', []);         // finished games
-let D = load('aa.draft', null);         // new game being configured
-let page = load('aa.page', 1);          // rulebook page
-let gTab = 'terms', gQuery = '', zoom = false;
+let G = load('aa.game', null);      // game in progress
+let H = load('aa.history', []);     // finished games
+let D = load('aa.draft', null);     // new game being configured
+let page = load('aa.page', 1);      // rulebook page
+let gTab = 'terms', gQuery = '', zoom = false, setupFilter = 'all';
 const persist = () => { save('aa.game', G); save('aa.history', H); save('aa.draft', D); };
 
 const MODES = {
-  solo: { name: 'Solo', long: 'Solo vs the Dragonborn', players: 1, pve: true },
-  coop: { name: 'Co-op', long: 'Co-op vs the Dragonborn', players: 2, pve: true },
-  pvp: { name: 'PvP', long: 'Player vs player', players: 2, pve: false }
+  solo: { name: 'Solo', long: 'Solo vs the Dragonborn', sub: 'One Phoenixborn against a Dragonborn', players: 1, pve: true },
+  coop: { name: 'Co-op', long: 'Co-op vs the Dragonborn', sub: 'Two Phoenixborn against one Dragonborn', players: 2, pve: true },
+  pvp: { name: 'PvP', long: 'Player vs player', sub: 'Two Phoenixborn duel each other', players: 2, pve: false }
 };
-const PHASES = { dragon: 'Dragon', prepare: 'Prepare', turns: 'Player turns', recovery: 'Recovery' };
+const PHASES = { dragon: 'Dragon', prepare: 'Prepare', turns: 'Turns', recovery: 'Recovery' };
 const ROMAN = ['I', 'II', 'III'];
 const pbData = id => PHOENIXBORN.find(p => p.id === id);
 const dbData = id => DRAGONBORN.find(d => d.id === id);
-const img = (src, alt = '', cls = '') => `<img src="${esc(src)}" alt="${esc(alt)}" class="${cls}" loading="lazy">`;
-const tok = n => `<img src="img/tokens/${n}.webp" alt="" class="tk">`;
+const img = (src, alt = '', cls = '') => `<img src="${esc(src)}" alt="${esc(alt)}"${cls ? ` class="${cls}"` : ''} loading="lazy">`;
+const tok = n => `<img src="img/tokens/${n}.webp" alt="" style="width:18px;height:18px;display:inline-block;vertical-align:-3px">`;
 const plural = (n, w) => `${n} ${w}${n === 1 ? '' : 's'}`;
+const q = p => `<button class="qbtn" data-act="rule" data-v="${p}" aria-label="Rulebook page ${p}">?</button>`;
+const sechead = (t, s, p) => `<div class="sechead"><div class="grow"><div class="t">${t}</div>${s ? `<div class="s">${s}</div>` : ''}</div>${p ? q(p) : ''}</div>`;
+const grouphead = (t, crim) => `<div class="grouphead${crim ? ' crim' : ''}"><div class="t">${esc(t)}</div><div class="line"></div></div>`;
+const big = (act, t, s, cls = '') => `<button class="bigbtn ${cls}" data-act="${act}"><span class="grow"><span class="bt">${t}</span>${s ? `<span class="bs" style="display:block">${s}</span>` : ''}</span><span class="chev" aria-hidden="true">›</span></button>`;
+const goBtn = (to, t, s, cls = '') => big(`go" data-v="${to}`, t, s, cls);
 
-/* ---------- new game configuration ---------- */
+function topbar(title, back, backLabel = 'Back') {
+  return `<header class="topbar"><div class="in">
+    <div class="tb-side">${back ? `<button class="tb-btn" data-act="go" data-v="${back}">‹ ${backLabel}</button>` : ''}</div>
+    <h1>${esc(title)}</h1>
+    <div class="tb-side right"><button class="tb-btn" data-act="rule" data-v="0">Rules</button></div></div></header>`;
+}
+const screen = (title, back, body, backLabel) => { app.innerHTML = topbar(title, back, backLabel) + `<main class="wrap"><div class="stack">${body}</div></main>`; };
+
+/* ---------- main menu ---------- */
+function renderHome() {
+  const cont = G ? (() => {
+    const m = MODES[G.mode];
+    const vs = m.pve ? `vs ${G.dragon.name}` : G.players.map(p => p.pbName).join(' vs ');
+    return goBtn('game', 'Continue game', `${esc(m.name)} ${esc(vs)} · ${G.stage === 'setup' ? 'setting up' : `round ${G.round}, ${PHASES[G.phase].toLowerCase()}`}`, 'flame');
+  })() : `<button class="bigbtn dark" disabled><span class="grow"><span class="bt">Continue game</span><span class="bs" style="display:block">No saved game. Start a new game.</span></span></button>`;
+  app.innerHTML = `<main class="wrap" style="padding-top:calc(14px + env(safe-area-inset-top))"><div class="stack">
+    <div class="logo">${img('img/art/scatha-kalani.webp', '')}<div class="lt"><div class="l1">ASHES</div><div class="l2">ASCENDANCY</div></div></div>
+    <div class="subtitle-tag">Companion</div>
+    <div class="menu-tiles stack">
+      ${goBtn('new', 'New game', 'Solo or co-op vs the Dragonborn, or player vs player')}
+      ${cont}
+      ${goBtn('history', 'Games played', H.length ? `${plural(H.length, 'game')} recorded` : 'Results, Phoenixborn and who won', 'dark')}
+      ${goBtn('rules', 'Rulebook', 'All 32 pages of the comprehensive rulebook', 'dark')}
+      ${goBtn('glossary', 'Glossary', 'Terms, dice powers and a turn summary', 'dark span2')}
+    </div>
+    <p class="footer-note">Unofficial, fan-made helper for Ashes Ascendancy.<br>Ashes, its rulebook and artwork belong to Plaid Hat Games.<br>Your games are saved in this browser only.</p>
+  </div></main>`;
+}
+
+/* ---------- new game ---------- */
 function newDraft(mode) {
-  const m = MODES[mode];
+  const m = MODES[mode], old = D;
   return {
-    mode, difficulty: 'standard', campaignWins: 0, campaignHeroic: false, dragon: 'scatha',
+    mode, difficulty: old ? old.difficulty : 'standard', campaignWins: 0, campaignHeroic: false, dragon: 'scatha',
     dLife: dbData('scatha').life, dThreat: dbData('scatha').threat, dName: '',
-    players: Array.from({ length: m.players }, (_, i) => ({ name: `Player ${i + 1}`, pb: PHOENIXBORN[i % 2].id, custom: '', customLife: 20 }))
+    players: Array.from({ length: m.players }, (_, i) => (old && old.players && old.players[i]) || { name: `Player ${i + 1}`, pb: PHOENIXBORN[i % 2].id, custom: '', customLife: 20 })
   };
 }
 const threatTokens = d => d.difficulty === 'heroic' ? 1 : d.difficulty === 'campaign' ? (d.campaignHeroic ? 1 : 0) + Number(d.campaignWins) : 0;
+const tog = on => `<span class="tog">${on ? '✓' : ''}</span>`;
 
-function renderNew(mode) {
-  if (!D || D.mode !== mode) { D = newDraft(mode); persist(); }
-  const m = MODES[mode];
-  const pbTiles = (p, i) => PHOENIXBORN.map(pb => `
-      <button class="tile" aria-pressed="${p.pb === pb.id}" data-act="pickpb" data-i="${i}" data-v="${pb.id}">
-        ${img(pb.art, pb.name)}<span class="t"><b>${esc(pb.name)}</b><span>Life ${pb.life} · Battlefield ${pb.battlefield} · Spellboard ${pb.spellboard}</span></span>
-      </button>`).join('') + `
-      <button class="tile other" aria-pressed="${p.pb === 'other'}" data-act="pickpb" data-i="${i}" data-v="other">
-        <span class="t"><b>Other Phoenixborn</b><span>From an expansion</span></span>
-      </button>`;
-  const players = D.players.map((p, i) => `
-    <div class="player-block">
-      <label class="f" for="pn${i}">${m.players > 1 ? `Player ${i + 1} name` : 'Your name'}</label>
-      <input id="pn${i}" data-in="pname" data-i="${i}" value="${esc(p.name)}" autocomplete="off">
-      <label class="f">Phoenixborn</label>
-      <div class="tiles">${pbTiles(p, i)}</div>
-      ${p.pb === 'other' ? `<div class="row" style="margin-top:8px">
-        <div style="flex:2"><label class="f" for="pc${i}">Phoenixborn name</label><input id="pc${i}" data-in="pcustom" data-i="${i}" value="${esc(p.custom)}"></div>
-        <div style="flex:1"><label class="f" for="pl${i}">Life value</label><input id="pl${i}" type="number" min="1" data-in="plife" data-i="${i}" value="${esc(p.customLife)}"></div></div>` : ''}
-    </div>`).join('');
+function renderNew() {
+  if (!D || !MODES[D.mode]) { D = newDraft('solo'); persist(); }
+  const m = MODES[D.mode];
+  const modeCards = Object.entries(MODES).map(([k, x]) => {
+    const pics = k === 'solo' ? [PHOENIXBORN[0].portrait, DRAGONBORN[0].portrait] : k === 'coop' ? [PHOENIXBORN[1].portrait, DRAGONBORN[0].portrait] : [PHOENIXBORN[0].portrait, PHOENIXBORN[1].portrait];
+    return `<button class="panel selcard ${D.mode === k ? 'on' : 'off'}" data-act="mode" data-v="${k}" aria-pressed="${D.mode === k}">
+      <span class="art pair">${pics.map(s => img(s, '')).join('')}</span>
+      <span class="txt"><span class="tt" style="display:block">${x.long}</span><span class="ts">${x.sub}</span></span>${tog(D.mode === k)}</button>`;
+  }).join('');
+  const pbCards = (p, i) => PHOENIXBORN.map(pb => `
+    <button class="panel selcard ${p.pb === pb.id ? 'on' : 'off'}" data-act="pickpb" data-i="${i}" data-v="${pb.id}" aria-pressed="${p.pb === pb.id}">
+      ${img(pb.portrait, pb.name, 'art')}<span class="txt"><span class="tt" style="display:block">${esc(pb.name)}</span>
+      <span class="ts">Life ${pb.life} · Battlefield ${pb.battlefield} · Spellboard ${pb.spellboard}</span></span>${tog(p.pb === pb.id)}</button>`).join('') + `
+    <button class="panel selcard ${p.pb === 'other' ? 'on' : 'off'}" data-act="pickpb" data-i="${i}" data-v="other" aria-pressed="${p.pb === 'other'}">
+      <span class="txt" style="padding-left:14px"><span class="tt" style="display:block">Other Phoenixborn</span><span class="ts">From an expansion: type its name and life</span></span>${tog(p.pb === 'other')}</button>
+    ${p.pb === 'other' ? `<div class="grid2"><div class="field"><label for="pc${i}">Name</label><input id="pc${i}" data-in="pcustom" data-i="${i}" value="${esc(p.custom)}"></div>
+      <div class="field"><label for="pl${i}">Life value</label><input id="pl${i}" type="number" inputmode="numeric" min="1" data-in="plife" data-i="${i}" value="${esc(p.customLife)}"></div></div>` : ''}`;
+  const players = D.players.map((p, i) => `<div class="stack tight">
+      ${grouphead(m.players > 1 ? `Player ${i + 1}` : 'You')}
+      <div class="field"><label for="pn${i}">Name</label><input id="pn${i}" data-in="pname" data-i="${i}" value="${esc(p.name)}" autocomplete="off"></div>
+      ${pbCards(p, i)}</div>`).join('');
   const tokens = threatTokens(D);
+  const diffImg = { standard: 'img/dice/dragon-basic.webp', heroic: 'img/tokens/threat.webp', campaign: 'img/dice/dragon-class.webp' };
   const dragon = m.pve ? `
-    <h2>Dragonborn</h2>
-    <div class="tiles">${DRAGONBORN.map(d => `
-      <button class="tile" aria-pressed="${D.dragon === d.id}" data-act="pickdb" data-v="${d.id}">
-        ${img(d.art, d.name)}<span class="t"><b>${esc(d.name)}</b><span>${esc(d.title)}</span></span></button>`).join('')}
-      <button class="tile other" aria-pressed="${D.dragon === 'other'}" data-act="pickdb" data-v="other"><span class="t"><b>Other Dragonborn</b><span>From an expansion</span></span></button>
-    </div>
-    <div class="row" style="margin-top:8px">
-      ${D.dragon === 'other' ? `<div style="flex:2"><label class="f" for="dn">Dragonborn name</label><input id="dn" data-in="dname" value="${esc(D.dName)}"></div>` : ''}
-      <div style="flex:1"><label class="f" for="dl">Life value</label><input id="dl" type="number" min="1" data-in="dlife" value="${esc(D.dLife)}"></div>
-      <div style="flex:1"><label class="f" for="dt">Threat value</label><input id="dt" type="number" min="1" data-in="dthreat" value="${esc(D.dThreat)}"></div>
-    </div>
-    <p class="small muted">${m.players === 2 ? 'Two players use the Dragonborn card’s 2-player side: check its life and threat values there.' : 'Values from the card’s 1-player side.'}</p>
-    <h2>Difficulty</h2>
-    <div class="seg">${DIFFICULTY.map(x => `<button aria-pressed="${D.difficulty === x.id}" data-act="pickdiff" data-v="${x.id}">${x.name}</button>`).join('')}</div>
-    ${D.difficulty === 'campaign' ? `<div class="row" style="margin-top:10px">
-        <div style="flex:1"><label class="f" for="cw">Campaign games won so far</label>
+    ${sechead('Dragonborn', 'Your shared enemy.', 6)}
+    ${DRAGONBORN.map(d => `<button class="panel selcard ${D.dragon === d.id ? 'on' : 'off'}" data-act="pickdb" data-v="${d.id}" aria-pressed="${D.dragon === d.id}">
+      ${img(d.portrait, d.name, 'art')}<span class="txt"><span class="tt" style="display:block">${esc(d.name)}</span><span class="ts">${esc(d.title)}</span></span>${tog(D.dragon === d.id)}</button>`).join('')}
+    <button class="panel selcard ${D.dragon === 'other' ? 'on' : 'off'}" data-act="pickdb" data-v="other" aria-pressed="${D.dragon === 'other'}"><span class="txt" style="padding-left:14px"><span class="tt" style="display:block">Other Dragonborn</span><span class="ts">From an expansion</span></span>${tog(D.dragon === 'other')}</button>
+    ${D.dragon === 'other' ? `<div class="field"><label for="dn">Dragonborn name</label><input id="dn" data-in="dname" value="${esc(D.dName)}"></div>` : ''}
+    <div class="grid2"><div class="field"><label for="dl">Life value</label><input id="dl" type="number" inputmode="numeric" min="1" data-in="dlife" value="${esc(D.dLife)}"></div>
+      <div class="field"><label for="dt">Threat value</label><input id="dt" type="number" inputmode="numeric" min="1" data-in="dthreat" value="${esc(D.dThreat)}"></div></div>
+    <p class="small muted" style="margin:0">${m.players === 2 ? 'Two players use the 2-player side of the Dragonborn card: check its life and threat there.' : 'Values from the 1-player side of the card.'}</p>
+    ${sechead('Difficulty', 'Threat tokens raise the Dragonborn’s threat value.', 9)}
+    <div class="row">${DIFFICULTY.map(x => `<button class="chal ${D.difficulty === x.id ? 'sel' : ''}" data-act="pickdiff" data-v="${x.id}" aria-pressed="${D.difficulty === x.id}">
+      ${img(diffImg[x.id], '')}<div class="tt">${x.name}</div><div class="ts">${x.id === 'campaign' ? '+1 per win' : x.note}</div></button>`).join('')}</div>
+    ${D.difficulty === 'campaign' ? `<div class="grid2"><div class="field"><label for="cw">Games won so far</label>
         <select id="cw" data-in="cwins">${[0, 1, 2].map(n => `<option ${Number(D.campaignWins) === n ? 'selected' : ''}>${n}</option>`).join('')}</select></div>
-        <div style="flex:1"><label class="f" for="ch">Campaign difficulty</label>
-        <select id="ch" data-in="cheroic"><option value="0">Standard campaign</option><option value="1" ${D.campaignHeroic ? 'selected' : ''}>Heroic campaign</option></select></div></div>` : ''}
-    <p class="summary" style="margin-top:12px"><span class="chip">${tok('threat')} ${plural(tokens, 'threat token')}</span>
-      <span class="chip">Threat value ${Number(D.dThreat) + tokens}</span><span class="chip">${tok('wound')} Life ${esc(D.dLife)}</span></p>` : '';
-  view.innerHTML = `<div class="wrap">
-    <a href="#home" class="btn ghost">← Back</a>
-    <h1>${esc(m.long)}</h1>
-    <h2>${m.players > 1 ? 'Players' : 'Player'}</h2>
-    <div>${players}</div>
+        <div class="field"><label for="ch">Campaign</label><select id="ch" data-in="cheroic"><option value="0">Standard</option><option value="1" ${D.campaignHeroic ? 'selected' : ''}>Heroic</option></select></div></div>` : ''}
+    <div class="chips"><span class="chip">${tok('threat')} ${plural(tokens, 'threat token')}</span><span class="chip ice">Threat value ${Number(D.dThreat) + tokens}</span><span class="chip red">${tok('wound')} Life ${esc(D.dLife)}</span></div>` : '';
+  screen('New game', 'home', `
+    <div class="panel t-ember"><div class="title t-xl" style="color:var(--ember)">New game</div><div class="muted">Pick the mode, your Phoenixborn${m.pve ? ', the Dragonborn and the difficulty' : ''}, then set up and play.</div></div>
+    ${sechead('Game mode', '', 3)}
+    <div class="stack tight">${modeCards}</div>
+    ${sechead(m.players > 1 ? 'Players' : 'Player', 'Each player picks a Phoenixborn.', 4)}
+    <div class="stack">${players}</div>
     ${dragon}
-    <div class="row end" style="margin-top:20px">
-      ${G ? '<span class="small muted">Starting will replace the game in progress.</span>' : ''}
-      <button class="primary big" data-act="begin">Begin setup →</button></div>
-  </div>`;
+    ${G ? '<p class="small muted center" style="margin:0">Starting replaces the game in progress.</p>' : ''}
+    ${big('begin', 'Begin setup', `${m.pve ? 17 : 7} steps for ${m.pve ? 'you and the Dragonborn' : 'both players'}`, 'flame')}`, 'Menu');
 }
 
 function pbOf(p) {
-  if (p.pb === 'other') return { name: p.custom || 'Phoenixborn', life: Number(p.customLife) || 20, art: 'img/art/cover.webp' };
+  if (p.pb === 'other') return { name: p.custom || 'Phoenixborn', life: Number(p.customLife) || 20, art: 'img/art/scatha-feathers.webp' };
   const pb = pbData(p.pb);
   return { ...pb, art: pb.portrait };
 }
-
 function beginGame() {
-  const m = MODES[D.mode];
-  const tokens = threatTokens(D);
+  const m = MODES[D.mode], tokens = threatTokens(D), d = dbData(D.dragon);
   G = {
     id: Date.now(), mode: D.mode, difficulty: m.pve ? D.difficulty : null, campaignWins: Number(D.campaignWins), campaignHeroic: D.campaignHeroic,
     players: D.players.map(p => { const pb = pbOf(p); return { name: p.name || 'Player', pb: p.pb, pbName: pb.name, art: pb.art, life: pb.life, wounds: 0 }; }),
-    dragon: m.pve ? (() => {
-      const d = dbData(D.dragon);
-      return { id: D.dragon, name: d ? d.name : (D.dName || 'Dragonborn'), art: d ? d.portrait : 'img/art/scatha-feathers.webp', life: Number(D.dLife) || 30,
-        baseThreat: Number(D.dThreat) || 4, tokens, wounds: 0, spell: 0, stamina: m.players === 2 ? 3 : 2 };
-    })() : null,
+    dragon: m.pve ? { id: D.dragon, name: d ? d.name : (D.dName || 'Dragonborn'), art: d ? d.portrait : 'img/art/scatha-feathers.webp', life: Number(D.dLife) || 30,
+      baseThreat: Number(D.dThreat) || 4, tokens, wounds: 0, spell: 0, stamina: m.players === 2 ? 3 : 2 } : null,
     stage: 'setup', setup: {}, round: 1, phase: 'prepare', checks: {}, first: null, tokenPlayer: 0, t: null, started: Date.now()
   };
-  persist();
-  location.hash = 'setup';
+  setupFilter = 'all';
+  persist(); go('setup');
 }
 
-/* ---------- setup tracker ---------- */
+/* ---------- game hub ---------- */
+function renderGame() {
+  if (!G) return go('home');
+  const m = MODES[G.mode], steps = setupSteps(G), done = steps.filter((_, i) => G.setup[i]).length;
+  const vs = m.pve ? `${G.players.map(p => esc(p.pbName)).join(' & ')} vs ${esc(G.dragon.name)}` : G.players.map(p => `${esc(p.name)} (${esc(p.pbName)})`).join(' vs ');
+  const diff = G.difficulty ? DIFFICULTY.find(x => x.id === G.difficulty).name : '';
+  const faces = [...G.players.map(p => p.art), ...(G.dragon ? [G.dragon.art] : [])].map(s => `<span class="who">${img(s, '')}</span>`).join('');
+  screen('Game', 'home', `
+    <div class="panel t-ember stack tight">
+      <div class="row">${faces}</div>
+      <div class="title t-l">${vs}</div>
+      <div class="chips"><span class="chip">${esc(m.long)}</span>${diff ? `<span class="chip ice">${diff}</span>` : ''}${G.dragon ? `<span class="chip">${tok('threat')} Threat ${G.dragon.baseThreat + G.dragon.tokens}</span>` : ''}</div>
+    </div>
+    ${goBtn('setup', 'Setup checklist', `${done} of ${steps.length} steps done`, done === steps.length ? 'dark' : '')}
+    ${goBtn('play', 'Turn tracker', G.stage === 'setup' ? 'Round 1 starts with the prepare phase' : `Round ${G.round} · ${PHASES[G.phase]} phase`, done === steps.length || G.stage !== 'setup' ? 'flame' : 'dark')}
+    ${big('endgame', 'End game', 'Record the result or abandon the game', 'dark')}`, 'Menu');
+}
+
+/* ---------- setup ---------- */
 function setupSteps(g) {
   const m = MODES[g.mode];
-  const per = fn => g.players.map((p, i) => { const pb = pbData(p.pb); return fn(p, pb, i); }).join('');
+  const per = fn => g.players.map(p => fn(p, pbData(p.pb))).join('');
   const who = p => g.players.length > 1 ? `<b>${esc(p.name)}</b> (${esc(p.pbName)})` : `<b>${esc(p.pbName)}</b>`;
+  const A = g.players.length > 1 ? 'Each player' : 'You';
   const s = [];
-  const P = g.players.length > 1 ? 'Each player' : 'You';
-  s.push({ g: 'Player setup', t: 'Choose a deck', d: `Pick a preconstructed deck or build one (30 cards, max 3 copies of a card, 10 dice).` + per((p, pb) => pb ? `<details><summary>${who(p)}: ${esc(pb.deck.name)}</summary><ul>${pb.deck.cards.map(c => `<li>${esc(c)}</li>`).join('')}</ul><p class="small muted">Dice: 10 × ${esc(pb.dice)}</p></details>` : '') });
-  s.push({ g: 'Player setup', t: 'Place your Phoenixborn in your play area', d: per((p, pb) => `<p>${who(p)}: life ${p.life}${pb ? ` · battlefield ${pb.battlefield} · spellboard ${pb.spellboard}` : ''}</p>`) });
-  s.push({ g: 'Player setup', t: 'Place your conjuration pile face down', d: 'Copies of each conjured card equal to its conjuration limit.' + per((p, pb) => pb ? `<p>${who(p)}: ${pb.deck.conjurations.map(esc).join(', ')}</p>` : '') });
-  s.push({ g: 'Player setup', t: 'Place dice power reference cards', d: 'One for each dice type you use, plus a phases of play reference card if needed.' + per((p, pb) => pb ? `<p class="row">${img(`img/dice/${pb.dice}.webp`, pb.dice, 'ico')} ${who(p)}: ${esc(pb.dice)} magic</p>` : '') });
-  s.push({ g: 'Player setup', t: 'Place all ten dice in your exhausted pool', d: 'Put them to the right of your dice power reference cards.' });
-  s.push({ g: 'Player setup', t: 'Choose your First Five', d: 'Five different cards from your deck as your starting hand, with at most one Phoenixborn unique card. Shuffle the rest into a face-down draw pile.' });
-  s.push({ g: 'Player setup', t: 'Put the tokens within reach', d: `<span class="tokens"><div>${tok('wound')} Wound</div><div>${tok('exhaustion')} Exhaustion</div><div>${tok('status')} Status</div></span>` });
+  const P = (t, d, p) => s.push({ a: 'player', who: A, t, d, p });
+  P('Choose a deck', 'Preconstructed, or 30 cards (max 3 copies of a card) and 10 dice.' + per((p, pb) => pb ? `<details><summary>${who(p)}: ${esc(pb.deck.name)}</summary><ul>${pb.deck.cards.map(c => `<li>${esc(c)}</li>`).join('')}</ul><div>Dice: 10 × ${esc(pb.dice)}</div></details>` : ''), 26);
+  P('Place your Phoenixborn in your play area', per((p, pb) => `<div>${who(p)}: life ${p.life}${pb ? ` · battlefield ${pb.battlefield} · spellboard ${pb.spellboard}` : ''}</div>`), 8);
+  P('Place your conjuration pile face down', 'Copies of each conjured card equal to its conjuration limit.' + per((p, pb) => pb ? `<div>${who(p)}: ${pb.deck.conjurations.map(esc).join(', ')}</div>` : ''), 8);
+  P('Place dice power reference cards', 'One for each dice type you use, plus a phases of play card if needed.' + `<div class="vis">${per((p, pb) => pb ? `${img(`img/dice/${pb.dice}.webp`, pb.dice)}<span>${who(p)}: ${esc(pb.dice)}</span>` : '')}</div>`, 8);
+  P('Put all ten dice in your exhausted pool', 'To the right of your dice power reference cards.', 8);
+  P('Choose your First Five', 'Five different cards as your starting hand, at most one Phoenixborn unique card. Shuffle the rest into a face-down draw pile.', 8);
+  s.push({ a: 'table', who: 'Table', t: 'Put the tokens within reach', d: `<div class="vis">${tok('wound')} Wound ${tok('exhaustion')} Exhaustion ${tok('status')} Status</div>`, p: 8 });
   if (m.pve) {
     const d = g.dragon, th = d.baseThreat + d.tokens, two = g.players.length === 2;
-    s.push({ g: 'Dragonborn setup', t: `Collect all of ${d.name}’s cards`, d: 'Dragonborn, behaviour, ready spells, aspects and any conjured cards.' });
-    s.push({ g: 'Dragonborn setup', t: 'Place the dragon board in the play area' });
-    s.push({ g: 'Dragonborn setup', t: `Place ${d.name} on the dragon board`, d: `Use the <b>${two ? '2-player' : '1-player'}</b> side.` });
-    s.push({ g: 'Dragonborn setup', t: d.tokens ? `Add ${plural(d.tokens, 'threat token')} to the dragon board` : 'No threat tokens (standard difficulty)', d: `<span class="row">${tok('threat')} Threat value is now <b>${th}</b>.</span>` });
-    s.push({ g: 'Dragonborn setup', t: 'Place the behaviour card onto the dragon board' });
-    s.push({ g: 'Dragonborn setup', t: 'Stack the ready spells on the dragon board', d: 'In order, with Ready Spell I on top.' });
-    s.push({ g: 'Dragonborn setup', t: `Place ${th} random face-down aspects ${two ? 'on each of two battlefields' : 'on its battlefield'}`, d: `Left to right, starting with a 1-blood aspect and alternating between 1- and 2-blood aspects.${two ? ' Make two full battlefields, one facing each player.' : ''}` });
-    s.push({ g: 'Dragonborn setup', t: 'Make the draw pile and place the stamina card', d: `Shuffle the remaining aspects into the draw pile. Put the stamina card at the bottom with <b>Stamina ${two ? 3 : 2}</b> face up at the top, then place the pile on the dragon board.` });
-    s.push({ g: 'Dragonborn setup', t: 'Set all 5 dragon dice to their basic side', d: `<span class="row">${img('img/dice/dragon-basic.webp', 'Basic symbol', 'ico')} Place them in the dragon board’s active pool.</span>` });
+    const DB = (t, dd, p = 9) => s.push({ a: 'dragon', who: 'Dragonborn', t, d: dd, p });
+    DB(`Collect all of ${esc(d.name)}’s cards`, 'Dragonborn, behaviour, ready spells, aspects and any conjured cards.');
+    DB('Place the dragon board in the play area');
+    DB(`Place ${esc(d.name)} on the dragon board`, `Use the <b>${two ? '2-player' : '1-player'}</b> side.`);
+    DB(d.tokens ? `Add ${plural(d.tokens, 'threat token')}` : 'No threat tokens', `<div class="vis">${tok('threat')}<span>Threat value is now <b>${th}</b>.</span></div>`);
+    DB('Place the behaviour card on the dragon board', '', 7);
+    DB('Stack the ready spells on the dragon board', 'In order, with Ready Spell I on top.');
+    DB(`Place ${th} random face-down aspects ${two ? 'on each of two battlefields' : 'on its battlefield'}`, `Left to right, starting with a 1-blood aspect and alternating 1- and 2-blood.${two ? ' One full battlefield faces each player.' : ''}`);
+    DB('Make the draw pile with the stamina card', `Shuffle the remaining aspects. Put the stamina card at the bottom with <b>Stamina ${two ? 3 : 2}</b> at the top, then place the pile on the dragon board.`);
+    DB('Set all 5 dragon dice to basic', `<div class="vis">${img('img/dice/dragon-basic.webp', 'Basic')}<span>In the dragon board’s active pool.</span></div>`);
     const dd = dbData(d.id);
-    s.push({ g: 'Dragonborn setup', t: 'Make Dragonborn conjuration piles', d: dd && !dd.conjured ? `${esc(d.name)} has no conjured cards in the Starter Set: skip this.` : 'If it has conjured cards, make a separate pile for each of its battlefields, with copies equal to each card’s conjuration limit.' });
+    DB('Make Dragonborn conjuration piles', dd && !dd.conjured ? `${esc(d.name)} has no conjured cards in the Starter Set: skip this.` : 'One pile for each of its battlefields, with copies equal to each card’s conjuration limit.');
   }
   return s;
 }
-
+function stepCard(st, k, done) {
+  return `<div class="${st.a === 'dragon' ? 'parch' : 'panel'} step ${done ? 'done' : ''}" role="button" tabindex="0" data-act="tog" data-k="${k}" aria-pressed="${!!done}">
+    <span class="chk">✓</span>
+    <div class="body"><span class="actor ${st.a}">${esc(st.who)}</span><div class="stitle">${st.t}</div>${st.d ? `<div class="sdetail">${st.d}</div>` : ''}</div>
+    ${st.p ? q(st.p) : ''}</div>`;
+}
 function renderSetup() {
-  if (!G) { location.hash = 'home'; return; }
-  const steps = setupSteps(G);
+  if (!G) return go('home');
+  const pve = MODES[G.mode].pve, steps = setupSteps(G);
   const done = steps.filter((_, i) => G.setup[i]).length;
-  const cur = steps.findIndex((_, i) => !G.setup[i]);
-  let lastG = '';
-  const list = steps.map((st, i) => {
-    const h = st.g !== lastG ? `<li class="group-h" aria-hidden="true">${esc(st.g)}</li>` : ''; lastG = st.g;
-    return `${h}<li class="${G.setup[i] ? 'done' : ''} ${i === cur ? 'now' : ''}"><button data-act="togglestep" data-i="${i}"><span class="box">${G.setup[i] ? '✓' : i + 1}</span><span class="lbl">${st.t}</span></button></li>`;
+  const shown = steps.map((st, i) => [st, i]).filter(([st]) => setupFilter === 'all' || (setupFilter === 'dragon' ? st.a === 'dragon' : st.a !== 'dragon'));
+  let last = '';
+  const list = shown.map(([st, i]) => {
+    const g = st.a === 'dragon' ? 'Dragonborn setup' : 'Player setup';
+    const h = g !== last ? grouphead(g, st.a === 'dragon') : ''; last = g;
+    return h + stepCard(st, `s${i}`, G.setup[i]);
   }).join('');
-  view.innerHTML = `<div class="wrap">
-    <div class="row"><h1 style="margin:0">Setup</h1><span class="spacer"></span><span class="muted">${done} of ${steps.length}</span></div>
-    <div class="progress"><i style="width:${(done / steps.length) * 100}%"></i></div>
-    ${cur >= 0 ? `<section class="current" aria-live="polite">
-        <span class="grp">${esc(steps[cur].g)} · step ${cur + 1}</span>
-        <h3>${steps[cur].t}</h3>
-        ${steps[cur].d ? `<div class="detail">${steps[cur].d}</div>` : ''}
-        <div class="row"><button class="primary big" data-act="stepdone" data-i="${cur}">Done</button>
-        ${cur > 0 ? `<button class="ghost" data-act="togglestep" data-i="${cur - 1}">Back</button>` : ''}</div>
-      </section>` : `<section class="current"><h3>All set</h3><p>${MODES[G.mode].pve ? 'Round 1 skips the dragon phase and starts with Prepare.' : 'Round 1 starts with Prepare.'}</p>
-        <div class="row"><button class="primary big" data-act="startplay">Start round 1 →</button></div></section>`}
-    <ul class="steps" style="margin-top:16px">${list}</ul>
-    <div class="row end" style="margin-top:16px"><button class="ghost" data-act="startplay">Skip setup and play</button></div>
-  </div>`;
+  screen('Setup', 'game', `
+    <div class="toolsrow">${pve ? `<div class="seg">${[['all', 'All'], ['players', 'Players'], ['dragon', 'Dragonborn']].map(([k, l]) => `<button class="${setupFilter === k ? 'on' : ''}" data-act="sfilter" data-v="${k}">${l}</button>`).join('')}</div>` : ''}
+      <button class="smallbtn checkall" data-act="checkall">${done === steps.length ? 'Uncheck all' : 'Check all'}</button></div>
+    <div><div class="small muted">${done} of ${steps.length} checked · tap a step to tick it</div><div class="progress" style="margin-top:6px"><div style="width:${(done / steps.length) * 100}%"></div></div></div>
+    <div class="stack tight">${list}</div>
+    ${big('startplay', done === steps.length ? 'Start round 1' : 'Go to the turn tracker', 'Round 1 begins with the prepare phase', done === steps.length ? 'flame' : 'dark')}`, 'Game');
 }
 
-/* ---------- play ---------- */
+/* ---------- turn tracker ---------- */
 const phaseList = g => MODES[g.mode].pve ? ['dragon', 'prepare', 'turns', 'recovery'] : ['prepare', 'turns', 'recovery'];
 const sideName = (g, s) => s === 'dragon' ? g.dragon.name : s === 'players' ? (g.players.length > 1 ? 'Phoenixborn players' : g.players[0].name) : g.players[Number(s[1])].name;
 
-function trackers() {
-  const pl = G.players.map((p, i) => trk(p.art, p.name, p.pbName, p.wounds, p.life, `p${i}`)).join('');
-  if (!G.dragon) return `<div class="trackers">${pl}</div>`;
-  const d = G.dragon, th = d.baseThreat + d.tokens;
-  const db = trk(d.art, d.name, 'Dragonborn', d.wounds, d.life, 'd', `
-    <div class="dmeta">
-      <span class="chip">${tok('threat')} Threat ${th}</span>
-      <button data-act="spell" title="Progress to the next ready spell">Ready spell ${ROMAN[d.spell] || '—'}${d.spell < 2 ? ' ›' : ''}</button>
-      <button data-act="stamina" title="The Dragonborn’s draw pile became empty">${d.stamina > 0 ? `Stamina ${d.stamina} −` : 'Fatigued'}</button>
-    </div>`);
-  return `<div class="trackers">${pl}${db}</div>`;
-}
-function trk(art, name, sub, w, life, id, extra = '') {
-  return `<div class="trk">${img(art, name)}<div><div class="nm">${esc(name)}<small>${esc(sub)}</small></div>
+function lifeRow(art, name, sub, w, life, id) {
+  return `<div class="lrow">${img(art, '')}<div><div class="n">${esc(name)}<small>${esc(sub)}</small></div><div class="bar"><i style="width:${Math.min(100, (w / life) * 100)}%"></i></div></div>
     <div class="ctr"><button data-act="wound" data-id="${id}" data-v="-1" aria-label="Remove a wound from ${esc(name)}">−</button>
-    <span class="val" aria-live="polite">${tok('wound')}${w}<span class="muted small">/${life}</span></span>
-    <button data-act="wound" data-id="${id}" data-v="1" aria-label="Add a wound to ${esc(name)}">+</button></div>
-    <div class="bar"><i style="width:${Math.min(100, (w / life) * 100)}%"></i></div></div>${extra}</div>`;
+    <span class="val" aria-live="polite">${tok('wound')}${w}<small>/${life}</small></span>
+    <button data-act="wound" data-id="${id}" data-v="1" aria-label="Add a wound to ${esc(name)}">+</button></div></div>`;
 }
-
-function checklist(key, items) {
-  return `<ul class="checks">${items.map((it, i) => {
-    const k = `${G.round}-${key}-${i}`;
-    return `<li><input type="checkbox" id="c${k}" data-act="check" data-k="${k}" ${G.checks[k] ? 'checked' : ''}><label for="c${k}"><b>${it[0]}</b> ${it[1] || ''}${it[2] ? `<span class="note">${it[2]}</span>` : ''}</label></li>`;
-  }).join('')}</ul>`;
+function roundPanel() {
+  const d = G.dragon;
+  const rows = G.players.map((p, i) => lifeRow(p.art, p.name, p.pbName, p.wounds, p.life, `p${i}`)).join('') + (d ? lifeRow(d.art, d.name, 'Dragonborn', d.wounds, d.life, 'd') + `
+    <div class="dmeta"><span class="chip ice">${tok('threat')} Threat ${d.baseThreat + d.tokens}</span>
+      <button class="chip" data-act="spell" title="Progress to the next ready spell">Ready spell ${ROMAN[d.spell]}${d.spell < 2 ? ' ›' : ''}</button>
+      <button class="chip red" data-act="stamina" title="The Dragonborn’s draw pile became empty">${d.stamina > 0 ? `Stamina ${d.stamina} −` : 'Fatigued'}</button></div>` : '');
+  const first = G.first ? sideName(G, G.first) : 'not chosen yet';
+  return `<div class="panel t-ember stack tight">
+    <div class="row"><div class="grow"><div class="title t-xl" style="color:var(--ember)">Round ${G.round}</div>
+      <div class="small">${tok('first-player')} First player: <b>${esc(first)}</b></div></div>${q(10)}</div>
+    <div class="life">${rows}</div></div>`;
 }
-
+function phaseBar() {
+  const ph = phaseList(G), cur = ph.indexOf(G.phase);
+  return `<div class="phasebar">${ph.map((p, i) => {
+    const skip = p === 'dragon' && G.round === 1;
+    return `<button class="${p === G.phase ? 'cur' : i < cur ? 'ok' : ''} ${skip ? 'skip' : ''}" data-act="phase" data-v="${p}" ${skip ? 'disabled' : ''} aria-current="${p === G.phase}"><b>${i + 1}</b>${PHASES[p]}</button>`;
+  }).join('')}</div>`;
+}
+function checkSteps(key, items) {
+  return `<div class="stack tight">${items.map((it, i) => { const k = `${G.round}-${key}-${i}`; return stepCard(it, `c${k}`, G.checks[k]); }).join('')}</div>`;
+}
 function renderPlay() {
-  if (!G) { location.hash = 'home'; return; }
-  if (G.stage === 'setup') G.stage = 'play';
-  const phases = phaseList(G);
-  const pi = phases.indexOf(G.phase);
-  const pills = phases.map((p, i) => `<span class="${p === G.phase ? 'on' : i < pi ? 'done' : ''} ${p === 'dragon' && G.round === 1 ? 'skip' : ''}">${PHASES[p]}</span>`).join('');
-  const firstName = G.first ? sideName(G, G.first) : '—';
-  view.innerHTML = `<div class="wrap">
-    ${trackers()}
-    <div class="roundbar"><span class="rd">Round ${G.round}</span><div class="phases">${pills}</div><span class="spacer"></span>
-      <span class="chip" title="First player">${tok('first-player')} ${esc(firstName)}</span>
-      <button class="ghost" data-act="endgame">End game</button></div>
-    <section class="phase">${phaseBody()}</section>
-    <div class="row" style="margin-top:12px"><a class="btn ghost" href="#setup">Setup checklist</a><span class="spacer"></span>
-      ${G.phase !== phases[0] || G.round > 1 ? `<button class="ghost" data-act="prevphase">← Previous phase</button>` : ''}</div>
-  </div>`;
+  if (!G) return go('home');
+  if (G.stage === 'setup') { G.stage = 'play'; persist(); }
+  screen('Turn tracker', 'game', `${roundPanel()}${phaseBar()}${phaseBody()}`, 'Game');
 }
 
 function phaseBody() {
-  const pve = MODES[G.mode].pve, two = G.players.length === 2;
+  const pve = MODES[G.mode].pve, two = G.players.length === 2, A = two ? 'Each player' : 'You';
   if (G.phase === 'dragon') {
     const d = G.dragon, th = d.baseThreat + d.tokens, rs = (dbData(d.id) || {}).readySpells;
-    const prog = rs && rs[d.spell] ? rs[d.spell].progress : 'Resolve the bottom (Progress) box of the current ready spell.';
-    return `<h2>Dragon phase</h2>${checklist('dragon', [
-      ['Cleanse:', 'the Dragonborn discards all cards it controls but does not own.'],
-      ['Gain status:', `place 1 status token on ${esc(d.name)} for each face-up aspect. Refill each face-up aspect’s status ability up to its circles.`],
-      ['Replenish aspects:', `add face-down aspects until ${two ? 'each battlefield has' : 'its battlefield has'} ${th} aspects (face up or face down).`, two ? 'Add them one at a time, alternating between battlefields.' : ''],
-      ['Progress:', `Ready Spell ${ROMAN[d.spell] || ''}: ${esc(prog)}`, d.spell < 2 ? 'Tap “Ready spell” on the Dragonborn tracker when it moves on.' : '']
-    ])}<div class="row end"><button class="primary big" data-act="nextphase">On to Prepare →</button></div>`;
+    const prog = rs && rs[d.spell] ? rs[d.spell].progress : 'Resolve the Progress box of the current ready spell.';
+    const D_ = (t, dd) => ({ a: 'dragon', who: d.name, t, d: dd, p: 10 });
+    return `${sechead('1 · Dragon phase', 'The Dragonborn powers up. Skipped in round 1.', 10)}${checkSteps('dragon', [
+      D_('Cleanse', 'Discard all cards it controls but does not own.'),
+      D_('Gain status', `1 status token on ${esc(d.name)} for each face-up aspect. Refill each face-up aspect’s status ability up to its circles.`),
+      D_('Replenish aspects', `Add face-down aspects until ${two ? 'each battlefield has' : 'its battlefield has'} <b>${th}</b> aspects (face up or down).${two ? ' One at a time, alternating battlefields.' : ''}`),
+      D_(`Progress: Ready Spell ${ROMAN[d.spell]}`, `${esc(prog)}${d.spell < 2 ? '<br><i>Tap “Ready spell” in the round panel when it moves on.</i>' : ''}`)
+    ])}${big('nextphase', 'Next: prepare phase', '', 'flame')}`;
   }
   if (G.phase === 'prepare') {
-    const pick = G.round === 1 ? (pve
-      ? (two ? `<div class="hint">The player who rolled the most basic symbols chooses which Phoenixborn player takes the first player token. Ties re-roll.<div class="seg" style="margin-top:8px">${G.players.map((p, i) => `<button aria-pressed="${G.first === 'players' && G.tokenPlayer === i}" data-act="first" data-v="players" data-i="${i}">${esc(p.name)}</button>`).join('')}</div></div>` : '')
-      : `<div class="hint">Who rolled the most basic symbols? They choose who goes first (ties re-roll).<div class="seg" style="margin-top:8px">${G.players.map((p, i) => `<button aria-pressed="${G.first === 'p' + i}" data-act="first" data-v="p${i}">${esc(p.name)} goes first</button>`).join('')}</div></div>`) : '';
-    if (G.round === 1 && pve && !two && !G.first) G.first = 'players';
-    return `<h2>Prepare phase</h2>${pve ? '<p class="muted">The Dragonborn skips these steps.</p>' : ''}${checklist('prepare', [
-      ['Roll dice:', 'roll all dice in your exhausted pool to form your active pool.'],
-      ['Discard cards:', 'you may discard any number of cards from your hand.'],
-      ['Draw cards:', 'draw up to 5 cards.', 'Fatigue: for each card you could not draw, place 1 wound on your Phoenixborn (players alternate, starting with the first player).']
-    ])}${pick}<div class="row end"><button class="primary big" data-act="nextphase" ${G.first ? '' : 'disabled'}>Start player turns →</button></div>`;
+    if (G.round === 1 && pve && !two && !G.first) { G.first = 'players'; persist(); }
+    const pick = G.round === 1 && (two || !pve) ? `<div class="panel t-ice stack tight">${sechead('Who goes first?', pve ? 'Whoever rolled the most basic symbols chooses which Phoenixborn player takes the first player token. Ties re-roll.' : 'Whoever rolled the most basic symbols chooses who goes first. Ties re-roll.', 10)}
+      <div class="seg full">${G.players.map((p, i) => pve ? `<button class="${G.first === 'players' && G.tokenPlayer === i ? 'on' : ''}" data-act="first" data-v="players" data-i="${i}">${esc(p.name)}</button>` : `<button class="${G.first === 'p' + i ? 'on' : ''}" data-act="first" data-v="p${i}">${esc(p.name)}</button>`).join('')}</div></div>` : '';
+    const P_ = (t, d) => ({ a: 'player', who: A, t, d, p: 10 });
+    return `${sechead(`${pve ? 2 : 1} · Prepare phase`, pve ? 'The Dragonborn skips these steps.' : 'Both players at the same time.', 10)}${checkSteps('prepare', [
+      P_('Roll dice', 'Roll all dice in your exhausted pool: this is your active pool.'),
+      P_('Discard cards', 'You may discard any number of cards from your hand.'),
+      P_('Draw up to 5 cards', 'Fatigue: 1 wound on your Phoenixborn for each card you could not draw (players alternate, starting with the first player).')
+    ])}${pick}${G.first ? big('nextphase', 'Next: player turns', '', 'flame') : '<button class="bigbtn dark center" disabled><span class="bt">Choose who goes first</span></button>'}`;
   }
   if (G.phase === 'recovery') {
     const passTxt = pve ? (G.first === 'dragon' ? `${esc(G.dragon.name)} passes the first player token to ${esc(G.players[G.tokenPlayer].name)}.` : `Pass the first player token to ${esc(G.dragon.name)}${two ? ', pointing it toward your teammate' : ''}.`) : 'Pass the first player token to the other player.';
-    return `<h2>Recovery phase</h2>${checklist('recovery', [
-      ['Recover:', 'remove wound tokens from each unit you control equal to its recover value.', pve ? 'Aspects have no recover value and do not recover.' : ''],
-      ['Remove exhaustion:', 'remove 1 exhaustion token from each card you control. Rotate your Phoenixborn upright.'],
-      ['Exhaust dice:', 'move all dice on cards to their owners’ exhausted pools. Move any number of dice from your active pool to your exhausted pool.'],
-      ['End of round:', 'resolve “end of round” effects, starting with the first player.', passTxt + ' Then end effects that last “until…”.']
-    ])}<div class="row end"><button class="primary big" data-act="nextround">Start round ${G.round + 1} →</button></div>`;
+    const P_ = (t, d, a = 'player', w = A) => ({ a, who: w, t, d, p: 11 });
+    return `${sechead(`${pve ? 4 : 3} · Recovery phase`, 'Everyone at the same time.', 11)}${checkSteps('recovery', [
+      P_('Recover', `Remove wounds from each unit you control equal to its recover value.${pve ? ' Aspects do not recover.' : ''}`),
+      P_('Remove exhaustion', 'Remove 1 exhaustion token from each card you control. Rotate your Phoenixborn upright.'),
+      P_('Exhaust dice', 'Dice on cards go to their owners’ exhausted pools. Move any number of active dice to your exhausted pool.'),
+      P_('End of round', `Resolve “end of round” effects, starting with the first player. ${passTxt} Then end effects that last “until…”.`, 'table', 'Table')
+    ])}${big('nextround', `Start round ${G.round + 1}`, pve ? (G.first === 'dragon' ? 'The players will go first' : `${esc(G.dragon.name)} will go first`) : '', 'flame')}`;
   }
   return turnsBody();
 }
 
-/* player turns phase */
+/* player turns */
 function sides() {
   if (!MODES[G.mode].pve) return G.first === 'p1' ? ['p1', 'p0'] : ['p0', 'p1'];
   return G.first === 'dragon' ? ['dragon', 'players'] : ['players', 'dragon'];
@@ -269,125 +304,114 @@ function freshTurn(side) {
   const idx = side === 'players' ? G.players.map((_, i) => i) : [Number(side[1])];
   return { side, acts: idx.map(i => ({ p: i, main: null, side: null })) };
 }
-function ensureTurns() {
-  if (!G.t) G.t = { n: 0, streak: 0, log: [], cur: freshTurn(sides()[0]), prev: null };
-}
+function ensureTurns() { if (!G.t) G.t = { n: 0, streak: 0, log: [], cur: freshTurn(sides()[0]), prev: null }; }
 
 const MAIN = [['pay', 'Pay a cost', 'Play or activate a card'], ['attack', 'Attack', 'A Phoenixborn or a unit'], ['pass', 'Pass', 'Do nothing']];
 const SIDE = [['pay', 'Pay a cost', 'Side-action card'], ['dice', 'Dice power', 'Exhaust a power die'], ['meditate', 'Meditate', 'Discard to set a die'], ['none', 'None', 'Skip it']];
 
-function mainHint(a, p) {
+function mainHint(a) {
   const pve = MODES[G.mode].pve, two = G.players.length === 2;
-  if (a === 'pay') return `<div class="hint">Play a card from your hand, or activate one in play, whose cost has the main action symbol. Costs can include: main/side action, exhaust (1 exhaustion token on the card), discard, and magic (exhaust dice; a higher level pays for a lower one).</div>`;
-  if (a === 'pass') return `<div class="hint">Your main action is to do nothing. You may still take a side action.${pve ? ` If there are face-down aspects on the battlefield opposing you, <b>raise 1 basic dragon die one level</b>.` : ''}</div>`;
+  if (a === 'pay') return `<div class="hint row" style="align-items:flex-start"><span class="grow">Play a card from your hand, or activate one in play, whose cost has the main action symbol. Costs can include: main/side action, exhaust, discard and magic (exhaust dice; a higher level pays for a lower one).</span>${q(12)}</div>`;
+  if (a === 'pass') return `<div class="hint">Your main action is to do nothing. You may still take a side action.${pve ? ' If face-down aspects oppose you, <b>raise 1 basic dragon die one level</b>.' : ''}</div>`;
   if (a !== 'attack') return '';
-  if (!pve) return `<div class="hint"><ol>
-    <li><b>Declare attackers:</b> any number of unexhausted units against a Phoenixborn, or one against a unit.</li>
-    <li><b>Opponent responds:</b> one blocker per attacker (vs a Phoenixborn), or one guard (vs a unit): their Phoenixborn (once per round, even exhausted) or a Unit Guard unit.</li>
-    <li><b>Battle:</b> each attacker deals damage equal to its attack. Blockers and guards must counter; the original target may choose to. Exhaust every unit that attacked or countered.</li></ol></div>`;
-  return `<div class="hint"><ol>
-    <li><b>Target</b> ${esc(G.dragon.name)} or an aspect${two ? ' on either battlefield' : ''}, and declare attackers (any number vs the Dragonborn, one vs an aspect).</li>
-    <li><b>Attacking the Dragonborn:</b> it blocks each attacker with an unexhausted shield aspect ${img('img/tokens/shield.webp', 'shield', 'ico-s')}, assigned left to right${two ? ' (only shield aspects opposing the attacker)' : ''}.</li>
-    <li><b>Attacking a non-shield aspect:</b> the leftmost unexhausted shield aspect${two ? ' on that battlefield' : ''} guards. If none can, roll 1 basic dragon die: on a ${img('img/dice/dragon-basic.webp', 'basic', 'ico-s')} basic symbol the Dragonborn guards itself.</li>
+  if (!pve) return `<div class="hint row" style="align-items:flex-start"><ol class="grow">
+    <li><b>Declare attackers:</b> any number against a Phoenixborn, one against a unit.</li>
+    <li><b>Opponent responds:</b> one blocker per attacker, or one guard (their Phoenixborn once per round, or a Unit Guard unit).</li>
+    <li><b>Battle:</b> attackers deal their attack. Blockers and guards must counter; the target may choose to. Exhaust every unit that attacked or countered.</li></ol>${q(16)}</div>`;
+  return `<div class="hint row" style="align-items:flex-start"><ol class="grow">
+    <li><b>Target</b> ${esc(G.dragon.name)} or an aspect${two ? ' on either battlefield' : ''}: any number of attackers against the Dragonborn, one against an aspect.</li>
+    <li><b>Vs the Dragonborn:</b> it blocks each attacker with an unexhausted shield aspect ${img('img/tokens/shield.webp', 'shield', 'ico-s')}, left to right${two ? ', only those opposing the attacker' : ''}.</li>
+    <li><b>Vs a non-shield aspect:</b> the leftmost unexhausted shield aspect guards. If none can, roll 1 basic dragon die: on ${img('img/dice/dragon-basic.webp', 'basic', 'ico-s')} the Dragonborn guards itself.</li>
     <li><b>Battle:</b> aspects always counter if unexhausted and never exhaust from countering.</li>
-    <li>An aspect destroyed or discarded puts wounds on the Dragonborn equal to its <b>blood</b>: <button data-act="wound" data-id="d" data-v="1">+1</button> <button data-act="wound" data-id="d" data-v="2">+2</button></li></ol></div>`;
+    <li>A destroyed or discarded aspect puts its <b>blood</b> in wounds on the Dragonborn: <button class="smallbtn" data-act="wound" data-id="d" data-v="1">+1</button> <button class="smallbtn" data-act="wound" data-id="d" data-v="2">+2</button></li></ol>${q(16)}</div>`;
 }
 function sideHint(a, p) {
   if (a === 'pay') return '<div class="hint">Play or activate a card whose cost has the side action symbol.</div>';
-  if (a === 'dice') { const pb = pbData(G.players[p].pb); const die = pb && DICE.find(x => x.id === pb.dice);
-    return `<div class="hint">Exhaust a die on its power side to use its dice power.${die ? `<span class="row" style="margin-top:6px">${img(`img/dice/${die.id}.webp`, die.name, 'ico')} <span><b>${die.name}:</b> ${esc(die.power)}</span></span>` : ''}</div>`; }
-  if (a === 'meditate') return '<div class="hint">Discard cards from your hand, the top of your draw pile, or ready spells from your spellboard, one at a time. For each, change a die in your active pool to a side of your choice.</div>';
+  if (a === 'dice') {
+    const pb = pbData(G.players[p].pb), die = pb && DICE.find(x => x.id === pb.dice);
+    return `<div class="hint">Exhaust a die on its power side to use its dice power.${die ? `<div class="vis">${img(`img/dice/${die.id}.webp`, die.name)}<span class="grow"><b>${die.name}:</b> ${esc(die.power)}</span></div>` : ''}</div>`;
+  }
+  if (a === 'meditate') return `<div class="hint row" style="align-items:flex-start"><span class="grow">Discard cards from your hand, the top of your draw pile or ready spells from your spellboard, one at a time. For each, change a die in your active pool to any side.</span>${q(19)}</div>`;
   return '';
 }
-
 function playerPanel(act, k) {
   const p = G.players[act.p];
-  return `<div>
-    <div class="who">${img(p.art, p.pbName)}<div class="lead">${esc(p.name)}<small>${esc(p.pbName)}</small></div></div>
-    <div class="subturn">Main action (required)</div>
-    <div class="acts">${MAIN.map(([v, l, s]) => `<button aria-pressed="${act.main === v}" data-act="main" data-k="${k}" data-v="${v}">${l}<small>${s}</small></button>`).join('')}</div>
-    ${mainHint(act.main, act.p)}
-    <div class="subturn">Side action (optional)</div>
-    <div class="acts">${SIDE.map(([v, l, s]) => `<button aria-pressed="${act.side === v}" data-act="side" data-k="${k}" data-v="${v}">${l}<small>${s}</small></button>`).join('')}</div>
+  return `<div class="panel stack tight">
+    <div class="who">${img(p.art, '')}<div class="grow"><div class="nm">${esc(p.name)}</div><div class="sb">${esc(p.pbName)}</div></div>${q(11)}</div>
+    ${grouphead('Main action · required')}
+    <div class="actiongrid">${MAIN.map(([v, l, s]) => `<button class="actbtn ${act.main === v ? 'sel' : ''}" aria-pressed="${act.main === v}" data-act="main" data-k="${k}" data-v="${v}"><span class="at">${l}</span><span class="ac">${s}</span></button>`).join('')}</div>
+    ${mainHint(act.main)}
+    ${grouphead('Side action · optional')}
+    <div class="actiongrid">${SIDE.map(([v, l, s]) => `<button class="actbtn ${act.side === v ? 'sel' : ''}" aria-pressed="${act.side === v}" data-act="side" data-k="${k}" data-v="${v}"><span class="at">${l}</span><span class="ac">${s}</span></button>`).join('')}</div>
     ${sideHint(act.side, act.p)}
   </div>`;
 }
-
 function dragonPanel(cur) {
-  const d = G.dragon, two = G.players.length === 2, st = cur.subs[cur.sub];
-  const vs = G.players[st.vs];
+  const d = G.dragon, two = G.players.length === 2, st = cur.subs[cur.sub], vs = G.players[st.vs];
   const bf = two ? `the battlefield facing ${esc(vs.name)}` : 'its battlefield';
   const dd = dbData(d.id);
-  let body = '';
+  let body;
   if (st.step === 'status') {
-    body = `<div class="hint"><b>1. Resolve status abilities</b>: ${esc(d.name)}’s own first${dd ? ` (${esc(dd.ability)})` : ''}, then its aspects on ${bf}, left to right.</div>
-      <div class="hint">If the dragon dice pool has <b>no basic dice</b>: place 1 status token on ${esc(d.name)} and set all dragon dice to basic.</div>
-      <div class="row"><button class="primary" data-act="dstep" data-v="q">Done</button></div>`;
+    body = `${grouphead('1 · Status abilities', true)}
+      <div class="hint">${esc(d.name)}’s own first${dd ? `: <i>${esc(dd.ability)}</i>` : ''}<br>Then its aspects on ${bf}, left to right.</div>
+      <div class="hint">If the dragon dice have <b>no basic dice</b>: 1 status token on ${esc(d.name)}, then set all dragon dice to basic.</div>
+      <button class="bigbtn parchbtn center" data-act="dstep" data-v="q"><span class="bt">Done</span></button>`;
   } else if (st.step === 'q') {
-    body = `<h3>2. Are there any face-down aspects on ${bf}?</h3><div class="row"><button class="primary big" data-act="dstep" data-v="roll">Yes</button><button class="big" data-act="dstep" data-v="none">No</button></div>`;
+    body = `${grouphead('2 · Behaviour', true)}<div style="font-weight:700">Any face-down aspects on ${bf}?</div>
+      <div class="grid2"><button class="bigbtn center" data-act="dstep" data-v="roll"><span class="bt">Yes</span></button><button class="bigbtn parchbtn center" data-act="dstep" data-v="none"><span class="bt">No</span></button></div>`;
   } else if (st.step === 'roll') {
-    body = `<h3>Roll 1 basic dragon die. Which symbol came up?</h3>
+    body = `${grouphead('2 · Roll 1 basic dragon die', true)}<div>Which symbol came up?</div>
       <div class="faces">${[['power', 'Power'], ['class', 'Class'], ['basic', 'Basic']].map(([f, l]) => `<button data-act="dface" data-v="${f}">${img(`img/dice/dragon-${f}.webp`, l)}${l}</button>`).join('')}</div>
-      <p class="small muted">The rolled die stays in the active pool on the side rolled.</p>`;
+      <div class="small muted">The die stays in the active pool on the side rolled.</div>`;
   } else {
     const b = st.face ? BEHAVIOUR[st.face] : BEHAVIOUR.none;
     const rs = dd && dd.readySpells[d.spell];
-    const spellTxt = st.face === 'class' ? `<div class="hint"><b>Ready Spell ${ROMAN[d.spell] || ''}, Activated:</b> ${esc(rs ? rs.activated : 'resolve the top box of the current ready spell.')} If the ready spell is exhausted, remove 1 exhaustion token from it instead.</div>` : '';
-    body = `<div class="result">${st.face ? `<span class="row">${img(`img/dice/dragon-${st.face}.webp`, st.face, 'ico')} <span class="lbl">Rolled ${st.face}</span></span>` : '<span class="lbl">No face-down aspects</span>'}
-        <span class="lbl">Main action</span><p>${esc(b.main)}</p>${b.side ? `<span class="lbl">Side action</span><p>${esc(b.side)}</p>` : ''}</div>
-      ${spellTxt}
-      <details><summary>How the Dragonborn attacks</summary>
-        <p>Look at the leftmost unit that can attack (or the revealed one) and follow its intent icon:</p>
+    body = `<div class="result">${st.face ? `<div class="row">${img(`img/dice/dragon-${st.face}.webp`, st.face, 'ico-s')}<span class="lbl">Rolled ${st.face}</span></div>` : '<span class="lbl">No face-down aspects</span>'}
+        <div class="lbl" style="margin-top:6px">Main action</div><p>${esc(b.main)}</p>${b.side ? `<div class="lbl">Side action</div><p>${esc(b.side)}</p>` : ''}</div>
+      ${st.face === 'class' ? `<div class="hint"><b>Ready Spell ${ROMAN[d.spell]}, Activated:</b> ${esc(rs ? rs.activated : 'resolve the top box of the current ready spell.')} If it is exhausted, remove 1 exhaustion token from it instead.</div>` : ''}
+      <details><summary>How the Dragonborn attacks</summary><p>Look at the leftmost unit that can attack (or the revealed one) and follow its intent icon:</p>
         <ul><li><b>Center:</b> it and every other center-icon aspect that can attack target ${esc(vs.name)}’s Phoenixborn.</li>
-        <li><b>Left / Right:</b> only this unit attacks ${esc(vs.name)}’s leftmost / rightmost unit it can target; with no target it attacks the Phoenixborn.</li>
-        <li><b>None:</b> an aspect with no icon cannot attack.</li></ul>
-        ${two ? `<p>Only ${esc(vs.name)} may declare blockers or a guard.</p>` : '<p>Declare blockers or a guard as normal.</p>'}</details>
-      <details><summary>How to Reveal</summary><p>Flip the leftmost face-down aspect on ${bf}. If it has a status ability, it comes into play with status tokens equal to its circles.</p></details>
-      <div class="row">${st.face ? `<button class="primary big" data-act="dout" data-v="act">Turn done</button>` : `<button class="primary big" data-act="dout" data-v="act">It attacked</button><button class="big" data-act="dout" data-v="pass">It passed</button>`}</div>`;
+        <li><b>Left / Right:</b> only this unit attacks ${esc(vs.name)}’s leftmost / rightmost unit it can target; with none, the Phoenixborn.</li>
+        <li><b>None:</b> an aspect with no icon cannot attack.</li></ul><p>${two ? `Only ${esc(vs.name)} may declare blockers or a guard.` : 'Declare blockers or a guard as normal.'}</p></details>
+      <details><summary>How to Reveal</summary><p>Flip the leftmost face-down aspect on ${bf}. A status ability comes in with status tokens equal to its circles.</p></details>
+      ${st.face ? '<button class="bigbtn center" data-act="dout" data-v="act"><span class="bt">Turn done</span></button>' : '<div class="grid2"><button class="bigbtn center" data-act="dout" data-v="act"><span class="bt">It attacked</span></button><button class="bigbtn parchbtn center" data-act="dout" data-v="pass"><span class="bt">It passed</span></button></div>'}`;
   }
-  return `<div class="who">${img(d.art, d.name)}<div class="lead">${esc(d.name)}<small>${two ? `Turn ${cur.sub + 1} of 2 · against ${esc(vs.name)}` : 'Dragonborn turn'}</small></div></div>${body}`;
+  return `<div class="parch stack tight">
+    <div class="who">${img(d.art, '')}<div class="grow"><div class="nm">${esc(d.name)}</div><div class="sb">${two ? `Turn ${cur.sub + 1} of 2 · against ${esc(vs.name)}` : 'Dragonborn turn'}</div></div>${q(20)}</div>
+    ${body}</div>`;
 }
-
 function turnsBody() {
   ensureTurns();
-  const t = G.t, cur = t.cur;
-  const over = t.streak >= 2;
+  const t = G.t, cur = t.cur, over = t.streak >= 2, pve = MODES[G.mode].pve;
+  const trail = t.log.slice(-9).map(l => `<span class="tc ${l.db ? 'db' : 'you'} ${l.pass ? 'pass' : ''}">${esc(l.who)}</span>`).join('') + (over ? '' : `<span class="tc pend">${esc(sideName(G, cur.side))}</span>`);
   let panel;
-  if (over) panel = `<div class="banner"><b>Everyone passed in a row.</b> The player turns phase is over.</div>`;
+  if (over) panel = '<div class="banner"><b>Everyone passed in a row.</b> The player turns phase is over.</div>';
   else if (cur.side === 'dragon') panel = dragonPanel(cur);
   else {
     const ready = cur.acts.every(a => a.main);
-    panel = `<div class="${cur.acts.length > 1 ? 'mates' : ''}">${cur.acts.map((a, k) => `<div>${playerPanel(a, k)}</div>`).join('')}</div>
-      ${cur.acts.length > 1 ? '<p class="small muted">You take your turn together: each player takes a main action and may take a side action, one action at a time, in any order.</p>' : ''}
-      <p class="small muted">Reactions: each player may play one per turn${MODES[G.mode].pve && G.players.length > 1 ? ' (one in your shared turn and one in each Dragonborn turn)' : ''}.</p>
-      <div class="row end"><button class="primary big" data-act="endturn" ${ready ? '' : 'disabled'}>End turn</button></div>`;
+    panel = `<div class="${cur.acts.length > 1 ? 'cols' : ''} stack">${cur.acts.map((a, k) => playerPanel(a, k)).join('')}</div>
+      ${cur.acts.length > 1 ? '<p class="small muted" style="margin:0">You share this turn: each player takes a main action and may take a side action, one action at a time, in any order.</p>' : ''}
+      <p class="small muted" style="margin:0">Reactions: one per player per turn${pve && cur.acts.length > 1 ? ' (one in your shared turn and one in each Dragonborn turn)' : ''}.</p>
+      <button class="bigbtn flame center" data-act="endturn" ${ready ? '' : 'disabled'}><span class="bt">End turn</span></button>`;
   }
-  const log = t.log.slice(-8).map(l => `<span>${esc(l)}</span>`).join('');
-  return `<div class="row"><h2 style="margin:0;border:0">Player turns</h2><span class="spacer"></span><span class="muted small">Turn ${t.n + 1}${t.streak ? ` · ${t.streak} pass in a row` : ''}</span></div>
+  return `${sechead(`${pve ? 3 : 2} · Player turns`, `Alternate turns until everyone passes in a row. Turn ${t.n + 1}${t.streak ? ` · ${t.streak} pass in a row` : ''}.`, 11)}
+    <div class="trail" aria-label="Turn order">${trail}</div>
     ${panel}
-    ${log ? `<div class="log" aria-label="Recent turns">${log}</div>` : ''}
-    <div class="row" style="margin-top:12px">${t.prev ? '<button class="ghost" data-act="undoturn">Undo last turn</button>' : ''}<span class="spacer"></span>
-      <button class="${over ? 'primary big' : 'ghost'}" data-act="nextphase">${over ? 'Go to recovery →' : 'End phase early'}</button></div>`;
+    <div class="row">${t.prev ? '<button class="smallbtn" data-act="undoturn">Undo last turn</button>' : ''}<span class="grow"></span>
+      ${over ? '' : '<button class="smallbtn" data-act="nextphase">End phase early</button>'}</div>
+    ${over ? big('nextphase', 'Next: recovery phase', '', 'flame') : ''}`;
 }
-
 function endTurn() {
   const t = G.t, cur = t.cur;
   t.prev = JSON.stringify({ ...t, prev: null });
-  let passed, txt;
-  if (cur.side === 'dragon') {
-    passed = cur.subs.every(s => s.out === 'pass');
-    txt = `${G.dragon.name}: ${cur.subs.map(s => s.out === 'pass' ? 'pass' : s.face ? `rolled ${s.face}` : 'attack').join(', ')}`;
-  } else {
-    passed = cur.acts.every(a => a.main === 'pass');
-    txt = cur.acts.map(a => `${G.players[a.p].name}: ${MAIN.find(m => m[0] === a.main)[1].toLowerCase()}${a.side && a.side !== 'none' ? ' + ' + SIDE.find(s => s[0] === a.side)[1].toLowerCase() : ''}`).join(' · ');
-  }
+  const passed = cur.side === 'dragon' ? cur.subs.every(s => s.out === 'pass') : cur.acts.every(a => a.main === 'pass');
   t.streak = passed ? t.streak + 1 : 0;
-  t.log.push(txt);
+  t.log.push({ who: cur.side === 'dragon' ? G.dragon.name : cur.acts.map(a => G.players[a.p].name).join(' & '), db: cur.side === 'dragon', pass: passed });
   t.n++;
   t.cur = freshTurn(sides()[t.n % 2]);
-  persist(); render(); focusPhase();
+  persist(); render(); focusTop();
 }
-
+function focusTop() { const el = app.querySelector('.trail'); if (el && el.getBoundingClientRect().top < 60) el.scrollIntoView({ block: 'start' }); }
 function nextPhase() {
   const ph = phaseList(G), i = ph.indexOf(G.phase);
   if (i < ph.length - 1) G.phase = ph[i + 1];
@@ -395,8 +419,7 @@ function nextPhase() {
   persist(); render(); scrollTo(0, 0);
 }
 function nextRound() {
-  const pve = MODES[G.mode].pve;
-  if (pve) {
+  if (MODES[G.mode].pve) {
     if (G.first === 'dragon') G.first = 'players';
     else { G.first = 'dragon'; if (G.players.length === 2) G.tokenPlayer = 1 - G.tokenPlayer; }
   } else G.first = G.first === 'p0' ? 'p1' : 'p0';
@@ -404,156 +427,136 @@ function nextRound() {
   persist(); render(); scrollTo(0, 0);
 }
 
-/* end of game */
+/* ---------- modals (bottom sheet on phones) ---------- */
+let modalEl = null;
+function openModal(title, body, cls = '') {
+  closeModal();
+  modalEl = document.createElement('div');
+  modalEl.className = 'modal-back';
+  modalEl.innerHTML = `<div class="modal ${cls}" role="dialog" aria-modal="true" aria-label="${esc(title)}">
+    <div class="modal-head"><div class="side"></div><div class="mt">${esc(title)}</div><div class="side right"><button class="tb-btn" data-act="closemodal">Done</button></div></div>
+    <div class="modal-body">${body}</div></div>`;
+  modalEl.addEventListener('click', e => { if (e.target === modalEl) closeModal(); });
+  document.body.appendChild(modalEl);
+  document.body.style.overflow = 'hidden';
+  modalEl.querySelector('.tb-btn').focus();
+}
+function closeModal() { if (modalEl) { modalEl.remove(); modalEl = null; document.body.style.overflow = ''; } }
+
 function checkDefeat(id) {
   const who = id === 'd' ? G.dragon : G.players[Number(id[1])];
   if (who.wounds < who.life) return;
   const name = id === 'd' ? G.dragon.name : who.pbName;
-  showEnd(`${name} has as many wounds as its life value.`, id === 'd' ? 'win' : MODES[G.mode].pve ? 'loss' : `p${1 - Number(id[1])}`);
+  showEnd(`${name} has wounds equal to its life value.`, id === 'd' ? 'win' : MODES[G.mode].pve ? 'loss' : `p${1 - Number(id[1])}`);
 }
 function showEnd(msg = '', suggest = null) {
   const pve = MODES[G.mode].pve;
   const opts = pve ? [['win', `Victory over ${G.dragon.name}`], ['loss', 'Defeat']] : G.players.map((p, i) => [`p${i}`, `${p.name} won`]);
-  modal.querySelector('.sheet').innerHTML = `<h2>End game</h2>${msg ? `<p>${esc(msg)}</p>` : ''}
-    <div class="seg" style="flex-direction:column">${opts.map(([v, l]) => `<button class="${v === suggest ? 'primary' : ''} big" data-act="record" data-v="${v}">${esc(l)}</button>`).join('')}</div>
-    <label class="f" for="notes">Notes (optional)</label><textarea id="notes" rows="2"></textarea>
-    <div class="row" style="margin-top:12px"><button class="ghost" data-act="abandon">Abandon without saving</button><span class="spacer"></span><button data-act="closemodal">Keep playing</button></div>`;
-  modal.hidden = false;
-  modal.querySelector('button').focus();
+  openModal('End game', `<div class="stack tight">${msg ? `<p style="margin:0">${esc(msg)}</p>` : ''}
+    ${opts.map(([v, l]) => `<button class="bigbtn ${v === (suggest || opts[0][0]) ? 'flame' : 'dark'} center" data-act="record" data-v="${v}"><span class="bt">${esc(l)}</span></button>`).join('')}
+    <div class="field"><label for="notes">Notes (optional)</label><textarea id="notes" rows="2"></textarea></div>
+    <div class="row"><button class="smallbtn danger" data-act="abandon">Abandon without saving</button><span class="grow"></span><button class="smallbtn" data-act="closemodal">Keep playing</button></div></div>`, 'dialog');
 }
 function record(res) {
   const notes = (document.getElementById('notes') || {}).value || '';
-  H.unshift({
-    id: G.id, date: G.started, mins: Math.round((Date.now() - G.started) / 60000), mode: G.mode, difficulty: G.difficulty,
-    campaignWins: G.campaignWins, players: G.players.map(p => ({ name: p.name, pb: p.pbName })), dragon: G.dragon ? G.dragon.name : null,
-    result: res, rounds: G.round, notes
-  });
-  G = null; closeModal(); persist(); location.hash = 'history';
-}
-function closeModal() { modal.hidden = true; }
-
-/* ---------- home ---------- */
-function renderHome() {
-  const resume = G ? (() => {
-    const m = MODES[G.mode];
-    const vs = m.pve ? `vs ${G.dragon.name}` : G.players.map(p => p.pbName).join(' vs ');
-    const where = G.stage === 'setup' ? 'Setting up' : `Round ${G.round} · ${PHASES[G.phase]}`;
-    return `<div class="resume"><div><b>${esc(m.name)} ${esc(vs)}</b></div><div>${esc(where)}</div>
-      <div class="row" style="margin-top:10px"><a class="btn primary" href="#${G.stage === 'setup' ? 'setup' : 'play'}">Continue game</a></div></div>`;
-  })() : '';
-  const pics = { solo: [PHOENIXBORN[0].portrait], coop: [PHOENIXBORN[0].portrait, PHOENIXBORN[1].portrait], pvp: [PHOENIXBORN[1].portrait, PHOENIXBORN[0].portrait] };
-  view.innerHTML = `<section class="hero">${img('img/art/scatha-kalani.webp', '', 'art')}<div class="wrap">
-      <p class="kicker">Ashes</p><h1>Ascendancy</h1>
-      <p class="tag">Set up, play and track your games of Ashes, solo or with a friend.</p>
-      ${resume}
-    </div></section>
-    <div class="wrap">
-      <h2>New game</h2>
-      <div class="modes">${Object.entries(MODES).map(([k, m]) => `
-        <a class="mode" href="#new-${k}"><span class="pics">${pics[k].map(s => img(s, '')).join('')}${m.pve ? img(DRAGONBORN[0].portrait, '') : ''}</span>
-          <span><h3>${m.long}</h3><p>${k === 'solo' ? 'Pick a Phoenixborn, a Dragonborn and a difficulty.' : k === 'coop' ? 'Two Phoenixborn share the fight against one Dragonborn.' : 'Two Phoenixborn duel each other.'}</p></span></a>`).join('')}
-      </div>
-    </div>`;
+  H.unshift({ id: G.id, date: G.started, mins: Math.round((Date.now() - G.started) / 60000), mode: G.mode, difficulty: G.difficulty, campaignWins: G.campaignWins,
+    players: G.players.map(p => ({ name: p.name, pb: p.pbName })), dragon: G.dragon ? G.dragon.name : null, result: res, rounds: G.round, notes });
+  G = null; closeModal(); persist(); go('history');
 }
 
-/* ---------- rules ---------- */
+/* ---------- rulebook ---------- */
 let pdfOk = null;
-function renderRules() {
-  const n = Math.min(32, Math.max(1, page));
-  const sec = RULES_TOC.find(r => r[0] === n);
-  view.innerHTML = `<div class="wrap">
-    <div class="row"><h1 style="margin:0">Rulebook</h1><span class="spacer"></span>${pdfOk ? '<a class="btn" href="rules/ashes-ascendancy-rules.pdf" target="_blank" rel="noopener">Open the PDF</a>' : ''}</div>
-    <p class="muted">Comprehensive Rulebook v1.0. Pinch or use your browser’s zoom to read small print.</p>
-    <div class="reader">
-      <nav class="toc" aria-label="Rulebook contents">${RULES_TOC.map(([p, t]) => `<button class="${p === n ? 'on' : ''}" data-act="page" data-v="${p}"><b>${p}</b>${esc(t)}</button>`).join('')}</nav>
-      <div>
-        <div class="pager"><button data-act="page" data-v="${n - 1}" ${n <= 1 ? 'disabled' : ''} aria-label="Previous page">‹</button>
-          <select data-in="page" aria-label="Go to page">${RULES_TOC.map(([p, t]) => `<option value="${p}" ${p === n ? 'selected' : ''}>${p} · ${esc(t)}</option>`).join('')}</select>
-          <button data-act="page" data-v="${n + 1}" ${n >= 32 ? 'disabled' : ''} aria-label="Next page">›</button>
-          <button class="zoombtn" data-act="zoom" aria-pressed="${zoom}">${zoom ? 'Fit' : 'Zoom'}</button></div>
-        <div class="pagebox ${zoom ? 'zoom' : ''}">${img(`rules/pages/p-${String(n).padStart(2, '0')}.webp`, `Rulebook page ${n}: ${sec ? sec[1] : ''}`)}</div>
-      </div>
-    </div></div>`;
-  if (pdfOk === null) fetch('rules/ashes-ascendancy-rules.pdf', { method: 'HEAD' }).then(r => { pdfOk = r.ok; if (pdfOk && location.hash === '#rules') renderRules(); }).catch(() => { pdfOk = false; });
+function viewer() {
+  const n = Math.min(32, Math.max(1, page)), sec = RULES_TOC.find(r => r[0] === n);
+  return `<div class="stack tight" id="viewer">
+    <div class="pager"><button class="smallbtn" data-act="page" data-v="${n - 1}" ${n <= 1 ? 'disabled' : ''} aria-label="Previous page">‹</button>
+      <select data-in="page" aria-label="Go to page">${RULES_TOC.map(([p, t]) => `<option value="${p}" ${p === n ? 'selected' : ''}>${p} · ${esc(t)}</option>`).join('')}</select>
+      <button class="smallbtn" data-act="page" data-v="${n + 1}" ${n >= 32 ? 'disabled' : ''} aria-label="Next page">›</button>
+      <button class="smallbtn" data-act="zoom" aria-pressed="${zoom}">${zoom ? 'Fit' : 'Zoom'}</button></div>
+    <div class="pagebox ${zoom ? 'zoom' : ''}">${img(`rules/pages/p-${String(n).padStart(2, '0')}.webp`, `Rulebook page ${n}: ${sec ? sec[1] : ''}`)}</div>
+    ${pdfOk ? '<a class="smallbtn" href="rules/ashes-ascendancy-rules.pdf" target="_blank" rel="noopener">Open the PDF</a>' : ''}</div>`;
 }
+function refreshViewer() { const v = document.getElementById('viewer'); if (v) v.outerHTML = viewer(); }
+function openRule(p) {
+  if (p > 0) { page = p; save('aa.page', page); }
+  zoom = false;
+  openModal(`Rulebook · page ${Math.min(32, Math.max(1, page))}`, viewer(), 'full');
+}
+function renderRules() { screen('Rulebook', 'home', `<div class="small muted">Comprehensive Rulebook v1.0. Use Zoom or pinch to read the small print.</div>${viewer()}`, 'Menu'); }
 
 /* ---------- glossary ---------- */
+const termList = list => list.map(([t, d, p]) => `<div class="panel hrow"><div class="grow"><div class="ht">${esc(t)}</div><div class="hs">${esc(d)}</div></div>${q(p)}</div>`).join('') || '<div class="muted center">No matching terms.</div>';
+const filterTerms = v => GLOSSARY.filter(([a, b]) => !v.trim() || (a + ' ' + b).toLowerCase().includes(v.trim().toLowerCase()));
 function renderGlossary() {
-  const tabs = [['terms', 'Terms'], ['dice', 'Dice powers'], ['turn', 'Turn summary']];
   let body = '';
   if (gTab === 'terms') {
-    const q = gQuery.trim().toLowerCase();
-    const list = GLOSSARY.filter(([t, d]) => !q || t.toLowerCase().includes(q) || d.toLowerCase().includes(q));
-    body = `<div class="search"><input type="search" data-in="gq" placeholder="Search ${GLOSSARY.length} terms" value="${esc(gQuery)}" aria-label="Search the glossary"></div>
-      <ul class="terms">${list.map(([t, d, p]) => `<li><b>${esc(t)}</b><a href="#rules" class="pg" data-act="page" data-v="${p}">p. ${p}</a><div>${esc(d)}</div></li>`).join('') || '<li class="muted">No matching terms.</li>'}</ul>`;
+    body = `<input class="search" type="search" data-in="gq" placeholder="Search ${GLOSSARY.length} terms" value="${esc(gQuery)}" aria-label="Search the glossary">
+      <div class="stack tight" id="terms">${termList(filterTerms(gQuery))}</div>`;
   } else if (gTab === 'dice') {
-    body = `<p class="muted">Spend a side action and exhaust a die showing its power symbol to use its dice power. Power can pay for class or basic; class can pay for basic.</p>
-      <div class="dice">${DICE.map(d => `<div class="die">${img(`img/dice/${d.id}.webp`, d.name)}<div><b>${d.name}</b><div>${esc(d.power)}</div></div></div>`).join('')}</div>
-      <h2>Dragon dice</h2><div class="dice">${[['power', 'Power'], ['class', 'Class'], ['basic', 'Basic']].map(([f, l]) => `<div class="die">${img(`img/dice/dragon-${f}.webp`, l)}<div><b>${l} symbol</b><div>${esc(BEHAVIOUR[f].main)}${BEHAVIOUR[f].side ? ' Side: ' + esc(BEHAVIOUR[f].side) : ''}</div></div></div>`).join('')}</div>
-      <h2>Tokens</h2><div class="tokens"><div>${tok('wound')} Wound</div><div>${tok('exhaustion')} Exhaustion</div><div>${tok('status')} Status</div><div>${tok('first-player')} First player</div><div>${tok('threat')} Threat</div></div>`;
+    body = `<div class="small muted">Spend a side action and exhaust a die showing its power symbol to use its power. Power pays for class or basic; class pays for basic.</div>
+      ${DICE.map(d => `<div class="panel hrow">${img(`img/dice/${d.id}.webp`, d.name)}<div><div class="ht">${d.name}</div><div class="hs">${esc(d.power)}</div></div></div>`).join('')}
+      ${grouphead('Dragon dice', true)}
+      ${[['power', 'Power'], ['class', 'Class'], ['basic', 'Basic']].map(([f, l]) => `<div class="parch hrow">${img(`img/dice/dragon-${f}.webp`, l)}<div><div class="ht" style="color:var(--crimson)">${l} symbol</div><div class="hs" style="color:var(--ink)">${esc(BEHAVIOUR[f].main)}${BEHAVIOUR[f].side ? ' Side: ' + esc(BEHAVIOUR[f].side) : ''}</div></div></div>`).join('')}
+      ${grouphead('Tokens')}
+      <div class="panel tokens"><div>${tok('wound')} Wound</div><div>${tok('exhaustion')} Exhaustion</div><div>${tok('status')} Status</div><div>${tok('first-player')} First player</div><div>${tok('threat')} Threat</div></div>`;
   } else {
-    body = `<h2>Round</h2><ol><li><b>Dragon</b> (PvE, not on round 1): cleanse, gain status, replenish aspects, progress.</li><li><b>Prepare:</b> roll dice, discard, draw to 5.</li><li><b>Player turns:</b> alternate turns until everyone passes in a row.</li><li><b>Recovery:</b> recover, remove exhaustion, exhaust dice, end of round, pass the first player token.</li></ol>
-      <h2>Your turn</h2><p><b>One main action</b> (required): pay a cost, attack, or pass.<br><b>One side action</b> (optional): pay a cost, activate a dice power, or meditate.<br>Take them in either order. One reaction per player per turn.</p>
-      <h2>Dragonborn turn</h2><ol><li>Resolve status abilities: its own card, then aspects left to right.</li><li>Face-down aspects? Roll 1 basic dragon die and follow the behaviour card. None? Attack with the leftmost unit that can; otherwise pass.</li></ol>
-      <h2>End of game</h2><p>A Phoenixborn or Dragonborn with wounds equal to or greater than its life value loses. In co-op, if either Phoenixborn falls, both players lose.</p>`;
+    body = `<div class="panel stack tight">${sechead('Round', '', 9)}<ol style="margin:0;padding-left:1.2em"><li><b>Dragon</b> (PvE, not round 1): cleanse, gain status, replenish aspects, progress.</li><li><b>Prepare:</b> roll dice, discard, draw to 5.</li><li><b>Player turns:</b> alternate until everyone passes in a row.</li><li><b>Recovery:</b> recover, remove exhaustion, exhaust dice, end of round.</li></ol></div>
+      <div class="panel stack tight">${sechead('Your turn', '', 11)}<div><b>One main action</b> (required): pay a cost, attack or pass.<br><b>One side action</b> (optional): pay a cost, dice power or meditate.<br>Either order. One reaction per player per turn.</div></div>
+      <div class="parch stack tight">${sechead('<span style="color:var(--crimson)">Dragonborn turn</span>', '', 20)}<ol style="margin:0;padding-left:1.2em"><li>Status abilities: its own card, then aspects left to right.</li><li>Face-down aspects? Roll 1 basic dragon die and follow the behaviour card. None? Attack with the leftmost unit that can, otherwise pass.</li></ol></div>
+      <div class="panel stack tight">${sechead('End of game', '', 11)}<div>Wounds equal to or greater than its life value: that Phoenixborn or Dragonborn loses. In co-op, if either Phoenixborn falls, both players lose.</div></div>`;
   }
-  view.innerHTML = `<div class="wrap"><h1>Glossary</h1>
-    <div class="seg" role="tablist">${tabs.map(([k, l]) => `<button role="tab" aria-selected="${gTab === k}" aria-pressed="${gTab === k}" data-act="gtab" data-v="${k}">${l}</button>`).join('')}</div>
-    <div style="margin-top:12px">${body}</div></div>`;
+  screen('Glossary', 'home', `<div class="seg full" role="tablist">${[['terms', 'Terms'], ['dice', 'Dice & tokens'], ['turn', 'Turn summary']].map(([k, l]) => `<button role="tab" aria-selected="${gTab === k}" class="${gTab === k ? 'on' : ''}" data-act="gtab" data-v="${k}">${l}</button>`).join('')}</div>${body}`, 'Menu');
 }
 
-/* ---------- history ---------- */
+/* ---------- games played ---------- */
 function renderHistory() {
-  const pve = H.filter(g => g.mode !== 'pvp'), wins = pve.filter(g => g.result === 'win').length;
-  const pvp = H.filter(g => g.mode === 'pvp');
-  const tally = {};
-  pvp.forEach(g => { const w = g.players[Number(g.result[1])]; if (w) tally[w.name] = (tally[w.name] || 0) + 1; });
+  const pve = H.filter(g => g.mode !== 'pvp'), wins = pve.filter(g => g.result === 'win').length, tally = {};
+  H.filter(g => g.mode === 'pvp').forEach(g => { const w = g.players[Number(g.result[1])]; if (w) tally[w.name] = (tally[w.name] || 0) + 1; });
   const fmt = ts => new Date(ts).toLocaleDateString(undefined, { day: 'numeric', month: 'short', year: 'numeric' });
   const row = g => {
-    const m = MODES[g.mode];
     const res = g.mode === 'pvp' ? `<span class="res pvp">${esc((g.players[Number(g.result[1])] || {}).name || '')} won</span>` : `<span class="res ${g.result}">${g.result === 'win' ? 'Victory' : 'Defeat'}</span>`;
     const who = g.mode === 'pvp' ? g.players.map(p => `${p.name} (${p.pb})`).join(' vs ') : `${g.players.map(p => p.pb).join(' & ')} vs ${g.dragon}`;
     const diff = g.difficulty ? ` · ${DIFFICULTY.find(x => x.id === g.difficulty).name}${g.difficulty === 'campaign' ? ` game ${g.campaignWins + 1}` : ''}` : '';
-    return `<li>${res}<div><b>${esc(who)}</b><div class="small muted">${esc(m.name)}${esc(diff)} · ${fmt(g.date)} · ${plural(g.rounds, 'round')} · ${g.mins} min${g.notes ? ' · ' + esc(g.notes) : ''}</div></div>
-      <button class="ghost" data-act="delgame" data-v="${g.id}" aria-label="Delete this game">✕</button></li>`;
+    return `<div class="panel hrow">${res}<div class="grow"><div style="font-weight:700">${esc(who)}</div><div class="small muted">${esc(MODES[g.mode].name)}${esc(diff)} · ${fmt(g.date)} · ${plural(g.rounds, 'round')} · ${g.mins} min${g.notes ? ' · ' + esc(g.notes) : ''}</div></div>
+      <button class="qbtn" data-act="delgame" data-v="${g.id}" aria-label="Delete this game">✕</button></div>`;
   };
-  view.innerHTML = `<div class="wrap"><h1>Games played</h1>
-    ${H.length ? `<div class="stats">
-      <div class="stat"><b>${H.length}</b><span>games played</span></div>
-      <div class="stat"><b>${pve.length ? Math.round((wins / pve.length) * 100) + '%' : '—'}</b><span>won vs the Dragonborn (${wins} of ${pve.length})</span></div>
-      ${Object.entries(tally).map(([n, c]) => `<div class="stat"><b>${c}</b><span>PvP wins · ${esc(n)}</span></div>`).join('')}
-    </div><ul class="games">${H.map(row).join('')}</ul>` : `<div class="empty">${img('img/art/scatha-feathers.webp', '')}<p>No games recorded yet. Finish a game and record the result to see it here.</p><a class="btn primary" href="#home">Start a game</a></div>`}
-  </div>`;
+  screen('Games played', 'home', H.length ? `
+    <div class="grid2"><div class="panel stat"><b>${H.length}</b><span>games played</span></div>
+      <div class="panel stat"><b>${pve.length ? Math.round((wins / pve.length) * 100) + '%' : '—'}</b><span>won vs the Dragonborn (${wins} of ${pve.length})</span></div>
+      ${Object.entries(tally).map(([n, c]) => `<div class="panel stat"><b>${c}</b><span>PvP wins · ${esc(n)}</span></div>`).join('')}</div>
+    <div class="stack tight">${H.map(row).join('')}</div>` : `
+    <div class="panel center stack tight"><img src="img/art/scatha-feathers.webp" alt="" style="width:120px;margin:0 auto"><div>No games recorded yet. Finish a game and record the result to see it here.</div></div>
+    ${goBtn('new', 'New game', '', 'flame')}`, 'Menu');
 }
 
 /* ---------- routing & events ---------- */
-function render() {
-  const h = (location.hash || '#home').slice(1);
-  const tab = ['rules', 'glossary', 'history'].includes(h) ? h : 'home';
-  document.querySelectorAll('.tabs a').forEach(a => a.classList.toggle('on', a.dataset.tab === tab));
-  if (h.startsWith('new-') && MODES[h.slice(4)]) renderNew(h.slice(4));
-  else if (h === 'setup') renderSetup();
-  else if (h === 'play') renderPlay();
-  else if (h === 'rules') renderRules();
-  else if (h === 'glossary') renderGlossary();
-  else if (h === 'history') renderHistory();
-  else renderHome();
-}
-window.addEventListener('hashchange', () => { render(); scrollTo(0, 0); });
+const ROUTES = { home: renderHome, new: renderNew, game: renderGame, setup: renderSetup, play: renderPlay, rules: renderRules, glossary: renderGlossary, history: renderHistory };
+function go(h) { if (location.hash === '#' + h) render(); else location.hash = h; }
+function render() { (ROUTES[(location.hash || '#home').slice(1)] || renderHome)(); }
+window.addEventListener('hashchange', () => { closeModal(); render(); scrollTo(0, 0); });
 
-function onAct(el) {
+function onAct(el, e) {
   const a = el.dataset.act, v = el.dataset.v, i = Number(el.dataset.i);
   switch (a) {
+    case 'go': go(v); return;
+    case 'rule': openRule(Number(v)); return;
+    case 'closemodal': closeModal(); return;
+    case 'mode': D = newDraft(v); break;
     case 'pickpb': D.players[i].pb = v; break;
     case 'pickdb': D.dragon = v; { const d = dbData(v); if (d) { D.dLife = d.life; D.dThreat = d.threat; } } break;
     case 'pickdiff': D.difficulty = v; break;
     case 'begin': beginGame(); return;
-    case 'stepdone': G.setup[i] = true; break;
-    case 'togglestep': G.setup[i] = !G.setup[i]; break;
-    case 'startplay': G.stage = 'play'; persist(); location.hash = 'play'; return;
-    case 'check': G.checks[el.dataset.k] = el.checked; persist(); return;
+    case 'tog': {
+      if (e && e.target.closest('summary,details,a')) return;
+      const k = el.dataset.k;
+      if (k[0] === 's') { const n = Number(k.slice(1)); G.setup[n] = !G.setup[n]; } else G.checks[k.slice(1)] = !G.checks[k.slice(1)];
+      break;
+    }
+    case 'sfilter': setupFilter = v; break;
+    case 'checkall': { const n = setupSteps(G).length, all = Object.values(G.setup).filter(Boolean).length === n; for (let j = 0; j < n; j++) G.setup[j] = !all; break; }
+    case 'startplay': G.stage = 'play'; persist(); go('play'); return;
+    case 'phase': G.phase = v; if (v === 'turns' && !G.first) G.first = MODES[G.mode].pve ? 'players' : 'p0'; break;
     case 'nextphase': nextPhase(); return;
-    case 'prevphase': { const ph = phaseList(G), j = ph.indexOf(G.phase); if (j > 0) G.phase = ph[j - 1]; break; }
     case 'nextround': nextRound(); return;
     case 'first': G.first = v; if (v === 'players') G.tokenPlayer = i; break;
     case 'main': G.t.cur.acts[Number(el.dataset.k)].main = v; break;
@@ -562,7 +565,7 @@ function onAct(el) {
     case 'undoturn': G.t = JSON.parse(G.t.prev); break;
     case 'dstep': { const st = G.t.cur.subs[G.t.cur.sub]; if (v === 'none') { st.step = 'res'; st.face = null; } else st.step = v; break; }
     case 'dface': { const st = G.t.cur.subs[G.t.cur.sub]; st.face = v; st.step = 'res'; break; }
-    case 'dout': { const c = G.t.cur; c.subs[c.sub].out = v; if (c.sub < c.subs.length - 1) { c.sub++; persist(); render(); focusPhase(); return; } endTurn(); return; }
+    case 'dout': { const c = G.t.cur; c.subs[c.sub].out = v; if (c.sub < c.subs.length - 1) { c.sub++; persist(); render(); focusTop(); return; } endTurn(); return; }
     case 'wound': {
       const id = el.dataset.id, who = id === 'd' ? G.dragon : G.players[Number(id[1])];
       who.wounds = Math.max(0, who.wounds + Number(v)); persist(); render();
@@ -570,44 +573,39 @@ function onAct(el) {
       return;
     }
     case 'spell': if (G.dragon.spell < 2) G.dragon.spell++; break;
-    case 'stamina': if (G.dragon.stamina > 0) G.dragon.stamina--; if (G.dragon.stamina === 0) {
-      modal.querySelector('.sheet').innerHTML = `<h2>${esc(G.dragon.name)} is fatigued</h2><ul>
-        <li>Effects cannot make it draw cards.</li><li>Each card discarded off the top of its draw pile puts 1 wound on it.</li>
-        <li>When its draw pile empties: 1 exhaustion token on it, then shuffle its discard pile into a new draw pile.</li>
-        <li>For all other effects, its draw pile counts as empty.</li></ul><div class="row end"><button class="primary" data-act="closemodal">Got it</button></div>`;
-      modal.hidden = false; } else if (G.dragon.stamina > 0) {
-      modal.querySelector('.sheet').innerHTML = `<h2>Stamina ${G.dragon.stamina}</h2><p>Turn the stamina card so Stamina ${G.dragon.stamina} is at the top, then shuffle ${esc(G.dragon.name)}’s discard pile into a new draw pile, keeping the stamina card beneath it.</p><div class="row end"><button class="primary" data-act="closemodal">Done</button></div>`;
-      modal.hidden = false; }
-      break;
+    case 'stamina':
+      if (G.dragon.stamina > 0) G.dragon.stamina--;
+      persist(); render();
+      if (G.dragon.stamina === 0) openModal(`${G.dragon.name} is fatigued`, '<ul style="margin:0;padding-left:1.2em"><li>Effects cannot make it draw cards.</li><li>Each card discarded off the top of its draw pile puts 1 wound on it.</li><li>When its draw pile empties: 1 exhaustion token on it, then shuffle its discard pile into a new draw pile.</li><li>For all other effects, its draw pile counts as empty.</li></ul>', 'dialog');
+      else openModal(`Stamina ${G.dragon.stamina}`, `<p style="margin:0">Turn the stamina card so Stamina ${G.dragon.stamina} is at the top. Shuffle ${esc(G.dragon.name)}’s discard pile into a new draw pile, keeping the stamina card beneath it.</p>`, 'dialog');
+      return;
     case 'endgame': showEnd(); return;
     case 'record': record(v); return;
-    case 'abandon': G = null; closeModal(); persist(); location.hash = 'home'; return;
-    case 'closemodal': closeModal(); return;
-    case 'page': page = Math.min(32, Math.max(1, Number(v))); save('aa.page', page); if (location.hash !== '#rules') { location.hash = 'rules'; return; } renderRules(); scrollTo(0, 0); return;
+    case 'abandon': G = null; closeModal(); persist(); go('home'); return;
+    case 'page': page = Math.min(32, Math.max(1, Number(v))); save('aa.page', page); refreshViewer(); if (modalEl) modalEl.querySelector('.mt').textContent = `Rulebook · page ${page}`; return;
+    case 'zoom': zoom = !zoom; refreshViewer(); return;
     case 'gtab': gTab = v; break;
-    case 'zoom': zoom = !zoom; renderRules(); return;
     case 'delgame': H = H.filter(g => String(g.id) !== v); break;
     default: return;
   }
   persist(); render();
 }
-function focusPhase() {
-  const ph = view.querySelector('.phase');
-  if (ph && ph.getBoundingClientRect().top < 56) ph.scrollIntoView({ block: 'start' });
-}
 document.addEventListener('click', e => {
   const el = e.target.closest('[data-act]');
   if (!el || el.disabled) return;
-  if (el.tagName === 'A' && el.dataset.act === 'page') e.preventDefault();
-  onAct(el);
+  onAct(el, e);
 });
-document.addEventListener('change', e => { if (e.target.matches('input[type=checkbox][data-act]')) return; onInput(e.target, true); });
+document.addEventListener('keydown', e => {
+  if ((e.key === 'Enter' || e.key === ' ') && e.target.matches('[data-act][role=button]')) { e.preventDefault(); onAct(e.target, e); }
+  if (e.key === 'Escape') closeModal();
+});
 document.addEventListener('input', e => onInput(e.target, false));
+document.addEventListener('change', e => onInput(e.target, true));
 function onInput(el, changed) {
   const k = el.dataset && el.dataset.in; if (!k) return;
   const i = Number(el.dataset.i), v = el.value;
-  if (k === 'gq') { if (changed) return; gQuery = v; const pos = el.selectionStart; renderGlossary(); const n = view.querySelector('[data-in=gq]'); n.focus(); n.setSelectionRange(pos, pos); return; }
-  if (k === 'page') { if (changed) { page = Number(v); save('aa.page', page); setTimeout(renderRules); } return; }
+  if (k === 'gq') { if (changed) return; gQuery = v; const t = document.getElementById('terms'); if (t) t.innerHTML = termList(filterTerms(v)); return; }
+  if (k === 'page') { if (changed) setTimeout(() => onAct({ dataset: { act: 'page', v } })); return; }
   if (!D) return;
   if (k === 'pname') D.players[i].name = v;
   if (k === 'pcustom') D.players[i].custom = v;
@@ -620,14 +618,31 @@ function onInput(el, changed) {
   persist();
   if (changed && ['dthreat', 'dlife', 'cwins', 'cheroic'].includes(k)) setTimeout(render);
 }
-modal.addEventListener('click', e => { if (e.target === modal) closeModal(); });
-document.addEventListener('keydown', e => {
-  if (e.key === 'Escape' && !modal.hidden) closeModal();
-  if (location.hash === '#rules' && !e.target.closest('input,select,textarea')) {
-    if (e.key === 'ArrowLeft' && page > 1) onAct({ dataset: { act: 'page', v: page - 1 } });
-    if (e.key === 'ArrowRight' && page < 32) onAct({ dataset: { act: 'page', v: page + 1 } });
-  }
-});
 
+/* ember background, in place of the Core Worlds starfield */
+function embers() {
+  const c = document.getElementById('embers'), g = c.getContext('2d');
+  const still = matchMedia('(prefers-reduced-motion: reduce)').matches;
+  let w, h, pts;
+  const size = () => {
+    const r = devicePixelRatio || 1; w = innerWidth; h = innerHeight; c.width = w * r; c.height = h * r; g.setTransform(r, 0, 0, r, 0, 0);
+    pts = Array.from({ length: Math.round((w * h) / 9000) }, () => ({ x: Math.random() * w, y: Math.random() * h, r: Math.random() * 1.6 + .3, s: Math.random() * .35 + .08, a: Math.random() * .6 + .2, d: Math.random() * 6.28 }));
+  };
+  const draw = () => {
+    const bg = g.createRadialGradient(w * .5, h * 1.05, 0, w * .5, h * 1.05, Math.max(w, h) * 1.1);
+    bg.addColorStop(0, '#4a1a12'); bg.addColorStop(.45, '#220d0a'); bg.addColorStop(1, '#0d0605');
+    g.fillStyle = bg; g.fillRect(0, 0, w, h);
+    for (const p of pts) {
+      if (!still) { p.y -= p.s; p.d += .01; p.x += Math.sin(p.d) * .2; if (p.y < -4) { p.y = h + 4; p.x = Math.random() * w; } }
+      g.beginPath(); g.arc(p.x, p.y, p.r, 0, 6.28);
+      g.fillStyle = `rgba(${230 + p.r * 10 | 0},${130 + p.r * 40 | 0},60,${p.a * (0.5 + 0.5 * (p.y / h))})`; g.fill();
+    }
+    if (!still) requestAnimationFrame(draw);
+  };
+  size(); addEventListener('resize', () => { size(); if (still) draw(); }); draw();
+}
+
+embers();
 render();
+fetch('rules/ashes-ascendancy-rules.pdf', { method: 'HEAD' }).then(r => { pdfOk = r.ok; }).catch(() => { pdfOk = false; });
 }

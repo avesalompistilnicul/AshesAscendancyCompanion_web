@@ -3,33 +3,24 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<meta name="theme-color" content="#2c1514">
+<title>Ashes Ascendancy companion</title>
+<meta name="claude:search" content="A table-side companion app for the Ashes Ascendancy card game. Pick solo or co-op against a Dragonborn, or player versus player, then follow a step-by-step setup checklist and a guided turn tracker for players and the Dragonborn, with wound, threat and stamina counters. Includes the rulebook pages behind every ? button, a glossary, dice powers and a log of games played. Dark ember background with crimson, flame and gold menus and parchment Dragonborn cards.">
+<meta name="theme-color" content="#120807">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <meta name="apple-mobile-web-app-title" content="Ashes">
 <link rel="apple-touch-icon" href="img/icon-180.png">
 <link rel="manifest" href="manifest.webmanifest">
-<title>Ashes Ascendancy companion</title>
-<meta name="claude:search" content="A table-side companion app for the Ashes Ascendancy card game. Pick solo or co-op against a Dragonborn, or player versus player, then follow a step-by-step setup checklist and a guided round and turn flow with wound, threat and stamina trackers. Includes the rulebook pages, a glossary, dice powers and a log of games played. Styled like the rulebook: parchment pages, gold headings and fiery cover art.">
+<link rel="icon" href="img/dice/dragon-basic.webp">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link href="https://fonts.googleapis.com/css2?family=Cinzel:wght@500;700&family=Marcellus&family=Alegreya+Sans:ital,wght@0,400;0,500;0,700;1,400&display=swap" rel="stylesheet">
+<link href="https://fonts.googleapis.com/css2?family=Cinzel:wght@600;700&family=Alegreya+Sans:ital,wght@0,400;0,500;0,700;0,800;1,400&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="css/style.css">
-<link rel="icon" href="img/dice/dragon-basic.webp">
 </head>
 <body>
-<header class="top">
-  <a class="brand" href="#home" aria-label="Home"><span class="logo">A·S·H·E·S</span><span class="sub">Ascendancy companion</span></a>
-  <nav class="tabs" aria-label="Main">
-    <a href="#home" data-tab="home"><span>Play</span></a>
-    <a href="#rules" data-tab="rules"><span>Rules</span></a>
-    <a href="#glossary" data-tab="glossary"><span>Glossary</span></a>
-    <a href="#history" data-tab="history"><span>Games</span></a>
-  </nav>
-</header>
-<main id="view" tabindex="-1"><p class="loading">Loading…</p></main>
-<div id="modal" class="modal" hidden><div class="sheet" role="dialog" aria-modal="true"></div></div>
+<canvas id="embers" aria-hidden="true"></canvas>
+<div id="app"><p style="padding:40px;text-align:center">Loading…</p></div>
 <script src="js/data.js"></script>
 <script src="js/app.js"></script>
 </body>
