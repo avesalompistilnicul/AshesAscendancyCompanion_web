@@ -55,7 +55,7 @@ function topbar(title, back, backLabel = 'Back') {
   return `<header class="topbar"><div class="in">
     <div class="tb-side">${back ? `<button class="tb-btn" data-act="go" data-v="${back}">‹ ${backLabel}</button>` : ''}</div>
     <h1>${esc(title)}</h1>
-    <div class="tb-side right"><button class="tb-btn" data-act="rule" data-v="0">Rules</button></div></div></header>`;
+    <div class="tb-side right"><button class="tb-btn tb-sm" data-act="timing" aria-label="Advanced timing considerations">Timing</button><button class="tb-btn" data-act="rule" data-v="0">Rules</button></div></div></header>`;
 }
 const screen = (title, back, body, backLabel) => { app.innerHTML = topbar(title, back, backLabel) + `<main class="wrap"><div class="stack">${body}</div></main>`; };
 
@@ -76,6 +76,7 @@ function renderHome() {
       ${goBtn('rules', 'Rulebook', 'All 32 pages of the comprehensive rulebook', 'dark')}
       ${goBtn('glossary', 'Glossary', 'Terms and a turn summary', 'dark span2')}
     </div>
+    <div class="center"><button class="tb-btn tb-sm" data-act="timing">Advanced timing</button></div>
     <p class="footer-note">Unofficial, fan-made helper for Ashes Ascendancy.<br>Ashes, its rulebook and artwork belong to Plaid Hat Games.<br>Your games are saved in this browser only.</p>
   </div></main>`;
 }
@@ -332,6 +333,22 @@ function openAct(kind, k, v) {
     <button class="bigbtn flame center" data-act="actdone" data-t="${kind}" data-k="${k}" data-v="${v}"><span class="bt">Done</span></button></div>`, 'dialog', false);
 }
 
+const attackTiming = () => `<details class="timing"><summary>Timing</summary>
+  <p>Attackers are declared simultaneously, followed by any effects that trigger when and after units are declared as attackers. Then, blockers/guards are declared simultaneously, followed by any effects that trigger when and after units are declared as blockers/guards.</p>
+  <p>If an attacker, blocker, or guard leaves play or becomes exhausted prior to its battle resolving, resolve as follows:</p>
+  <ul><li><b>Attacker leaves play or becomes exhausted:</b> No battle occurs. The defender neither counters nor exhausts, and a guarding Phoenixborn is rotated upright again.</li>
+  <li><b>Blocker/guard leaves play:</b> The attacker will resolve a battle with the original target of its attack.</li>
+  <li><b>Blocker/guard becomes exhausted:</b> The attacker will resolve a battle with the blocker/guard, but that blocker/guard cannot counter.</li>
+  <li><b>Units that deal damage to each other</b> (most commonly when attacking and countering) deal damage simultaneously. The Active Player then chooses which damage to resolve first.</li>
+  <li><b>Attacker ends up with no valid target:</b> The battle resolves without dealing damage. An exhaustion token is placed on the attacker as normal.</li></ul>
+  <p class="small muted">Rulebook page 24, Advanced Timing Considerations. ${q(24)}</p></details>`;
+const TIMING_ALL = `<div class="stack tight timingall">
+  <p class="small muted">Rulebook page 24. These rulings cover uncommon situations; you will rarely need them.</p>
+  <details><summary>Discarding cards</summary><p>When a card in play is discarded or otherwise removed from play, set it aside along with any cards underneath it. After resolving any triggered effects, return any tokens on these cards to the supply, discard the cards that are underneath, and place that card in its final destination. When discarded, cards that began in a conjuration pile return to that conjuration pile. All other cards go to their owners’ discard piles.</p></details>
+  <details><summary>Effects with the same trigger timing</summary><p>If players have 1 or more responses to the same triggering game event, each player (starting with the Active Player, the player whose turn it is) has one opportunity to play any cards and activate any effects they wish to in response to that trigger, resolving them one at a time and then passing the opportunity to another player of their choice that has not already had the opportunity.</p></details>
+  <details><summary>“When” and “after” effects</summary><p>Some effects occur “when” a game event occurs. Complete the triggering game event and then resolve the triggered effect along with any other effects with the same trigger timing. After all “when” effects are fully resolved, “after” effects can trigger.</p><p class="small muted">Example: an Anchornaut that deals 1 damage when it comes into play resolves that damage first. Only then could an opponent play Ice Trap (“after a unit comes into play”) to destroy it.</p></details>
+  <details><summary>Attack resolution</summary>${attackTiming().replace(/^<details class="timing"><summary>Timing<\/summary>/, '').replace(/<\/details>$/, '')}</details>
+</div>`;
 function mainHint(a) {
   const pve = MODES[G.mode].pve, two = G.players.length === 2;
   if (a === 'pay') return `<div class="hint row" style="align-items:flex-start"><span class="grow">Play a card from your hand, or activate one in play, whose cost has ${sym('main')}. Costs can also include ${sym('side')} ${sym('exhaust')} ${sym('discard')} and magic ${sym('basic')}. Tap a symbol to see what it means.</span>${q(12)}</div>`;
@@ -340,13 +357,13 @@ function mainHint(a) {
   if (!pve) return `<div class="hint row" style="align-items:flex-start"><ol class="grow">
     <li><b>Declare attackers:</b> any number against a Phoenixborn, one against a unit.</li>
     <li><b>Opponent responds:</b> one blocker per attacker, or one guard (their Phoenixborn once per round, or a Unit Guard unit).</li>
-    <li><b>Battle:</b> attackers deal their attack. Blockers and guards must counter; the target may choose to. Exhaust every unit that attacked or countered.</li></ol>${q(16)}</div>`;
+    <li><b>Battle:</b> attackers deal their attack. Blockers and guards must counter; the target may choose to. Exhaust every unit that attacked or countered.</li></ol>${q(16)}</div>${attackTiming()}`;
   return `<div class="hint row" style="align-items:flex-start"><ol class="grow">
     <li><b>Target</b> ${esc(G.dragon.name)} or an aspect${two ? ' on either battlefield' : ''}: any number of attackers against the Dragonborn, one against an aspect.</li>
     <li><b>Vs the Dragonborn:</b> it blocks each attacker with an unexhausted shield aspect ${sym('shield')}, left to right${two ? ', only those opposing the attacker' : ''}.</li>
     <li><b>Vs a non-shield aspect:</b> the leftmost unexhausted shield aspect guards. If none can, roll 1 basic dragon die: on ${sym('dbasic')} the Dragonborn guards itself.</li>
     <li><b>Battle:</b> aspects always counter if unexhausted and never exhaust from countering.</li>
-    <li>A destroyed or discarded aspect puts wounds equal to its <b>blood</b> on the Dragonborn.</li></ol>${q(16)}</div>`;
+    <li>A destroyed or discarded aspect puts wounds equal to its <b>blood</b> on the Dragonborn.</li></ol>${q(16)}</div>${attackTiming()}`;
 }
 function sideHint(a, p) {
   if (a === 'pay') return `<div class="hint">Play or activate a card whose cost has ${sym('side')}. Tap the symbol to see what it means.</div>`;
@@ -375,7 +392,7 @@ function dragonPanel(cur) {
         <ul><li>${sym('center')} <b>Center:</b> This unit and all other aspects with the center icon that can attack will target and attack the opposing player’s Phoenixborn.</li>
         <li>${sym('left')} ${sym('right')} <b>Left/Right:</b> Only this unit will target and attack the opposing player’s leftmost or rightmost unit that it can target, respectively. If no unit can be targeted, the attack targets the opposing player’s Phoenixborn.</li>
         <li><b>None:</b> If this unit is an aspect, it cannot be declared as an attacker. If it is not an aspect, only this unit will target and attack the opposing player’s Phoenixborn.</li></ul>
-        ${two ? note('When the Dragonborn declares attackers, only the opposing player may declare blockers or a guard.') : ''}</details>`;
+        ${two ? note('When the Dragonborn declares attackers, only the opposing player may declare blockers or a guard.') : ''}${attackTiming()}</details>`;
   const revealHow = `<details><summary>Reveal</summary><p>When the Dragonborn is instructed to Reveal, flip over its leftmost face down aspect. If the revealed aspect has a status ability, it comes into play with status tokens on it equal to the number of circles over the ability text.</p></details>`;
   let body;
   if (st.step === 'status') {
@@ -612,6 +629,7 @@ function onAct(el, e) {
     case 'page': page = Math.min(32, Math.max(1, Number(v))); save('aa.page', page); refreshViewer(); if (modalEl) modalEl.querySelector('.mt').textContent = `Rulebook · page ${page}`; return;
     case 'zoom': zoom = !zoom; refreshViewer(); return;
     case 'gtab': gTab = v; break;
+    case 'timing': openModal('Advanced timing', TIMING_ALL, 'dialog'); return;
     case 'sym': { const [t, src, d, p] = SYMBOLS[v]; openModal(t, `<div class="symexp"><div class="symbig${src.endsWith('.png') ? '' : ' full'}">${src.endsWith('.png') ? `<span style="-webkit-mask-image:url(${src});mask-image:url(${src})"></span>` : `<img src="${src}" alt="">`}</div><p>${esc(d)}</p></div><button class="bigbtn dark center" data-act="rule" data-v="${p}"><span class="bt">Rulebook page ${p}</span></button>`, 'dialog'); return; }
     case 'delgame': H = H.filter(g => String(g.id) !== v); break;
     default: return;

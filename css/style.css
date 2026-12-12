@@ -309,3 +309,16 @@ select option{color:#000}
 .grouphead .t .sym,.actbtn .at .sym{margin:0;width:1.45em;height:1.45em}
 .lbl:has(.sym){display:flex;align-items:center;gap:.35em}
 .lbl .sym{margin:0}
+/* timing expander styled as a small button */
+details.timing{margin-top:8px}
+details.timing>summary{display:inline-flex;align-items:center;gap:6px;list-style:none;cursor:pointer;padding:6px 14px;border-radius:999px;border:1px solid rgba(236,192,106,.5);font:700 .78em var(--title);text-transform:uppercase;letter-spacing:.06em;color:var(--gold)}
+details.timing>summary::-webkit-details-marker{display:none}
+details.timing>summary::before{content:'⏱'}
+details.timing[open]>summary{background:rgba(236,192,106,.15)}
+details.timing>p,details.timing>ul{font-size:.9em}
+.parch details.timing>summary{color:var(--crimson);border-color:rgba(122,29,23,.45)}
+.tb-side.right{gap:2px}
+.tb-btn.tb-sm{font-size:.72em;padding:4px 7px;min-height:28px;border:1px solid rgba(236,192,106,.4);border-radius:999px;align-self:center}
+.timingall details{border-top:1px solid rgba(236,192,106,.25);padding-top:6px}
+.timingall summary{cursor:pointer;font-weight:700;color:var(--gold)}
+.timingall p,.timingall ul{font-size:.92em}
