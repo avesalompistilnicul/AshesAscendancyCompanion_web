@@ -42,11 +42,10 @@ p{margin:.3em 0 .8em}
 .sub{font-family:'Cinzel',serif;font-size:11px;letter-spacing:.08em;color:#e9d7bd}
 .tabs{margin-left:auto;display:flex;gap:4px}
 .tabs a{display:flex;align-items:center;gap:6px;padding:10px 12px;border-radius:10px;color:#e9d7bd;text-decoration:none;font-weight:500;min-height:44px}
-.tabs a svg{width:20px;height:20px;fill:currentColor}
 .tabs a.on{background:#4a201a;color:var(--gold-bright)}
 @media(max-width:700px){
   .tabs{position:fixed;left:0;right:0;bottom:0;background:var(--night);border-top:2px solid var(--gold-bright);justify-content:space-around;padding:4px 4px calc(4px + env(safe-area-inset-bottom))}
-  .tabs a{flex-direction:column;gap:0;font-size:12px;padding:6px 10px}
+  .tabs a{font-size:16px;padding:6px 12px;flex:1;justify-content:center}
 }
 @media(min-width:701px){body{padding-bottom:0}}
 
