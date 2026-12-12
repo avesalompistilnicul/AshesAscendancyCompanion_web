@@ -381,7 +381,8 @@ function dragonPanel(cur) {
   if (st.step === 'status') {
     body = `${grouphead('1 · Resolve Status Abilities', true)}
       <div class="hint"><p>At the start of the Dragonborn’s turn, it resolves all status (green box) abilities on cards it controls, starting with its own card, and then its aspects from left to right.</p>
-        ${note(`Use ${bf}${two ? ' only' : ''}. Face down aspects are not in play, so they do nothing.`)}</div>
+        ${note(`Use ${bf}${two ? ' only' : ''}. Face down aspects are not in play, so they do nothing.`)}
+        ${note('Status abilities usually work by removing a status token from their card. So only cards with status tokens on them (the Dragonborn or its aspects) will normally do anything: if there are none, skip this step.')}</div>
       <div class="hint"><p>If at any time the active pool contains no basic dice, place 1 status token on the Dragonborn, then set all dragon dice to their basic sides.</p></div>
       <button class="bigbtn parchbtn center" data-act="dstep" data-v="q"><span class="bt">Done</span></button>`;
   } else if (st.step === 'q') {
