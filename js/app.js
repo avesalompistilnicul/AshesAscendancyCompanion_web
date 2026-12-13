@@ -526,7 +526,6 @@ function record(res) {
 }
 
 /* ---------- rulebook ---------- */
-let pdfOk = null;
 function viewer() {
   const n = Math.min(32, Math.max(1, page)), sec = RULES_TOC.find(r => r[0] === n);
   return `<div class="stack tight" id="viewer">
@@ -534,8 +533,7 @@ function viewer() {
       <select data-in="page" aria-label="Go to page">${RULES_TOC.map(([p, t]) => `<option value="${p}" ${p === n ? 'selected' : ''}>${p} · ${esc(t)}</option>`).join('')}</select>
       <button class="smallbtn" data-act="page" data-v="${n + 1}" ${n >= 32 ? 'disabled' : ''} aria-label="Next page">›</button>
       <button class="smallbtn" data-act="zoom" aria-pressed="${zoom}">${zoom ? 'Fit' : 'Zoom'}</button></div>
-    <div class="pagebox ${zoom ? 'zoom' : ''}">${img(`rules/pages/p-${String(n).padStart(2, '0')}.webp`, `Rulebook page ${n}: ${sec ? sec[1] : ''}`)}</div>
-    ${pdfOk ? '<a class="smallbtn" href="rules/ashes-ascendancy-rules.pdf" target="_blank" rel="noopener">Open the PDF</a>' : ''}</div>`;
+    <div class="pagebox ${zoom ? 'zoom' : ''}">${img(`rules/pages/p-${String(n).padStart(2, '0')}.webp`, `Rulebook page ${n}: ${sec ? sec[1] : ''}`)}</div></div>`;
 }
 function refreshViewer() { const v = document.getElementById('viewer'); if (v) v.outerHTML = viewer(); }
 function openRule(p) {
@@ -695,5 +693,4 @@ function embers() {
 
 embers();
 render();
-fetch('rules/ashes-ascendancy-rules.pdf', { method: 'HEAD' }).then(r => { pdfOk = r.ok; }).catch(() => { pdfOk = false; });
 }
