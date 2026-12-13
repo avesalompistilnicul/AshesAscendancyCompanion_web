@@ -88,13 +88,11 @@ function newDraft(mode) {
     mode, difficulty: old ? old.difficulty : 'standard', campaignWins: 0, campaignHeroic: false, dragon: 'scatha',
     dLife: dbData('scatha').life, dThreat: dbData('scatha').threat, dName: '',
     players: Array.from({ length: m.players }, (_, i) => {
-      const p = { ...((old && old.players && old.players[i]) || { name: `Player ${i + 1}`, pb: PHOENIXBORN[i % 2].id, custom: '', customLife: 20 }) };
+      const p = { ...((old && old.players && old.players[i]) || { name: `Player ${i + 1}`, custom: '', customLife: 20 }), pb: '' }; // no Phoenixborn picked by default
       if (mode === 'solo' && (!p.name || p.name === 'Player 1')) p.name = 'Cioli';
       return p;
     })
   };
-  // Two players can't use the same Phoenixborn.
-  if (d.players.length === 2 && d.players[1].pb !== 'other' && d.players[1].pb === d.players[0].pb) d.players[1].pb = PHOENIXBORN.find(pb => pb.id !== d.players[0].pb).id;
   return d;
 }
 const threatTokens = d => d.difficulty === 'heroic' ? 1 : d.difficulty === 'campaign' ? (d.campaignHeroic ? 1 : 0) + Number(d.campaignWins) : 0;
@@ -142,9 +140,10 @@ function renderNew() {
       <div class="chips"><span class="chip">${tok('threat')} ${plural(tokens, 'threat token')}</span><span class="chip ice">Threat value ${Number(D.dThreat) + tokens}</span></div>`;
   }
   const summary = si > 0 ? `<div class="chips">${[m.long, si > 1 ? D.players.map(p => pbOf(p).name).join(' & ') : '', si > 2 ? (dbData(D.dragon) || { name: D.dName || 'Dragonborn' }).name : ''].filter(Boolean).map(t => `<span class="chip">${esc(t)}</span>`).join('')}</div>` : '';
-  const nav = `<div class="wiznav">
+  const blocked = step === 'players' && D.players.some(p => !p.pb);
+  const nav = `${blocked ? '<p class="small muted center" style="margin:0">Pick a Phoenixborn for each player to continue.</p>' : ''}<div class="wiznav">
       ${si > 0 ? `<button class="bigbtn dark center" data-act="wiz" data-v="${si - 1}"><span class="bt">‹ Back</span></button>` : ''}
-      ${last ? `<button class="bigbtn flame center" data-act="begin"><span class="bt">Begin setup</span></button>` : `<button class="bigbtn flame center${si === 0 ? ' span2' : ''}" data-act="wiz" data-v="${si + 1}"><span class="bt">Next ›</span></button>`}</div>
+      ${last ? `<button class="bigbtn flame center" data-act="begin" ${blocked ? 'disabled' : ''}><span class="bt">Begin setup</span></button>` : `<button class="bigbtn flame center${si === 0 ? ' span2' : ''}" data-act="wiz" data-v="${si + 1}" ${blocked ? 'disabled' : ''}><span class="bt">Next ›</span></button>`}</div>
     ${last && G ? '<p class="small muted center" style="margin:0">Starting replaces the game in progress.</p>' : ''}`;
   screen('New game', 'home', `${dots}${summary}${body}${nav}`, 'Menu');
   if (si > 0) { const bb = app.querySelector('.topbar .tb-btn'); bb.dataset.act = 'wiz'; bb.dataset.v = si - 1; bb.textContent = '‹ Back'; }
@@ -153,9 +152,10 @@ function renderNew() {
 function pbOf(p) {
   if (p.pb === 'other') return { name: p.custom || 'Phoenixborn', life: Number(p.customLife) || 20, art: 'img/art/scatha-feathers.webp' };
   const pb = pbData(p.pb);
-  return { ...pb, art: pb.portrait };
+  return pb ? { ...pb, art: pb.portrait } : { name: 'Phoenixborn', life: 20, art: 'img/art/scatha-feathers.webp' };
 }
 function beginGame() {
+  if (D.players.some(p => !p.pb)) return;
   const m = MODES[D.mode], tokens = threatTokens(D), d = dbData(D.dragon);
   G = {
     id: Date.now(), mode: D.mode, difficulty: m.pve ? D.difficulty : null, campaignWins: Number(D.campaignWins), campaignHeroic: D.campaignHeroic,
@@ -628,12 +628,12 @@ window.addEventListener('hashchange', () => { closeModal(); render(); scrollTo(0
 function onAct(el, e) {
   const a = el.dataset.act, v = el.dataset.v, i = Number(el.dataset.i);
   switch (a) {
-    case 'go': if (v === 'new' && D) { D.step = 0; persist(); } go(v); return;
+    case 'go': if (v === 'new' && D) { D.step = 0; D.players.forEach(p => { p.pb = ''; }); persist(); } go(v); return;
     case 'rule': openRule(Number(v)); return;
     case 'closemodal': closeModal(); return;
     case 'mode': if (D.mode !== v) D = newDraft(v); D.step = 0; break;
     case 'wiz': D.step = Math.max(0, Number(v)); persist(); render(); scrollTo(0, 0); return;
-    case 'pickpb': D.players[i].pb = v; break;
+    case 'pickpb': D.players[i].pb = D.players[i].pb === v ? '' : v; break; // tap again to deselect
     case 'pickdb': D.dragon = v; { const d = dbData(v); if (d) { D.dLife = d.life; D.dThreat = d.threat; } } break;
     case 'pickdiff': D.difficulty = v; break;
     case 'begin': beginGame(); return;
