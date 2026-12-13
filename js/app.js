@@ -736,3 +736,6 @@ function embers() {
 embers();
 render();
 }
+
+// Offline cache (sw.js): the app, fonts and rulebook pages keep working at the table with no signal.
+if ('serviceWorker' in navigator && location.protocol.startsWith('http')) addEventListener('load', () => navigator.serviceWorker.register('sw.js').catch(() => {}));
