@@ -380,7 +380,7 @@ function sideHint(a, p) {
   if (a === 'pay') return `<div class="hint">Play or activate a card whose cost has ${sym('side')}. Tap the symbol to see what it means.</div>`;
   if (a === 'dice') {
     const pb = pbData(G.players[p].pb), die = pb && DICE.find(x => x.id === pb.dice);
-    return `<div class="hint">Exhaust a die on its power side to use its dice power.${die ? `<div class="vis">${img(`img/dice/${die.id}.webp`, die.name)}<span class="grow"><b>${die.name}:</b> ${esc(die.power)}</span></div>` : ''}</div>`;
+    return `<div class="hint row" style="align-items:flex-start"><span class="grow">Exhaust a die from your active pool showing its power symbol. Then check the <b>dice power reference card</b> for that die type and resolve its effect.${die ? `<div class="vis">${img(`img/dice/${die.id}.webp`, die.name)}<span class="grow">Your Phoenixborn uses the <b>${die.name}</b> dice power reference card.</span></div>` : ''}</span>${q(29)}</div>`;
   }
   if (a === 'meditate') return `<div class="hint row" style="align-items:flex-start"><span class="grow">Discard cards from your hand, the top of your draw pile or ready spells from your spellboard, one at a time. For each, change a die in your active pool to any side.</span>${q(19)}</div>`;
   return '';
