@@ -26,26 +26,38 @@ const FILES = [
   'rules/pages/p-27.webp', 'rules/pages/p-28.webp', 'rules/pages/p-29.webp', 'rules/pages/p-30.webp',
   'rules/pages/p-31.webp', 'rules/pages/p-32.webp'
 ];
-const KNOWN = new Set(FILES.map(f => new URL(f, location.href).href));
-const MAX_FONTS = 16;
-// One cache, refreshed in place: only files listed above (and a handful of font files) are ever stored,
-// each under one key, so the cache cannot grow. A new CACHE name deletes the old cache on activate.
-async function keep(c, key, r) {
-  if (KNOWN.has(key)) return c.put(key, r);
-  if (key === FONT_CSS) return c.put(key, r);
-  if (/fonts\.gstatic\.com/.test(key) && (await c.match(key) || (await c.keys()).filter(k => k.url.includes('gstatic')).length < MAX_FONTS)) return c.put(key, r);
-}
 const CODE = /\.(html|js|css|webmanifest)$|\/$/;
+const BASE = new URL('./', location.href).href;
+const KEEP = new Set(FILES.map(f => new URL(f, BASE).href)); // the only same-origin files ever cached
+const FONT_HOST = /^fonts\.(googleapis|gstatic)\.com$/;
+
+// One cache, named once, never versioned: entries are replaced in place, so it cannot grow with deploys.
+// prune() drops anything that is no longer part of the app (renamed images, old font versions).
+async function prune(c) {
+  const css = await c.match(FONT_CSS);
+  const fonts = new Set(css ? [...(await css.text()).matchAll(/url\((https:[^)]+)\)/g)].map(m => m[1]) : []);
+  for (const req of await c.keys()) {
+    const u = req.url;
+    if (KEEP.has(u) || u === FONT_CSS || fonts.has(u)) continue;
+    await c.delete(req);
+  }
+}
+
+async function refreshFonts(c) { // cache the stylesheet (CORS, never opaque) and its Latin font files
+  const r = await fetch(FONT_CSS, { mode: 'cors', cache: 'no-cache' });
+  if (!r.ok) return;
+  const text = await r.clone().text();
+  const urls = [...text.matchAll(/\/\* (latin(?:-ext)?) \*\/[^}]*?url\((https:[^)]+)\)/g)].map(m => m[2]);
+  await Promise.all(urls.map(async u => { if (!(await c.match(u))) { const f = await fetch(u, { mode: 'cors' }); if (f.ok) await c.put(u, f); } }).map(p => p.catch(() => {})));
+  await c.put(FONT_CSS, r);
+  await prune(c);
+}
 
 self.addEventListener('install', e => {
   e.waitUntil((async () => {
     const c = await caches.open(CACHE);
     await c.addAll(FILES.map(f => new Request(f, { cache: 'reload' })));
-    try { // fonts: cache the stylesheet and the font files it names
-      const r = await fetch(FONT_CSS); await c.put(FONT_CSS, r.clone());
-      const urls = [...(await r.text()).matchAll(/\/\* (latin(?:-ext)?) \*\/[^}]*?url\((https:[^)]+)\)/g)].map(m => m[2]); // Latin subsets only
-      await Promise.all(urls.map(u => fetch(u).then(f => f.ok && c.put(u, f)).catch(() => {})));
-    } catch (err) { /* offline at install: fonts get cached on a later visit */ }
+    try { await refreshFonts(c); } catch (err) { /* offline at install: fonts get cached on a later visit */ }
     await self.skipWaiting();
   })());
 });
@@ -53,6 +65,7 @@ self.addEventListener('install', e => {
 self.addEventListener('activate', e => {
   e.waitUntil((async () => {
     for (const k of await caches.keys()) if (k !== CACHE) await caches.delete(k);
+    await prune(await caches.open(CACHE));
     await self.clients.claim();
   })());
 });
@@ -61,26 +74,36 @@ self.addEventListener('fetch', e => {
   const req = e.request;
   if (req.method !== 'GET') return;
   const url = new URL(req.url), same = url.origin === location.origin;
-  if (!same && !/fonts\.(googleapis|gstatic)\.com$/.test(url.hostname)) return;
-  const key = same ? url.origin + url.pathname : req.url; // ignore ?query on our own files
-  if (req.mode === 'navigate' || (same && CODE.test(url.pathname))) {
-    // network first, fall back to the cache when offline
+  const nav = req.mode === 'navigate';
+  const key = nav ? new URL('index.html', BASE).href : same ? url.origin + url.pathname : req.url; // ignore ?query on our own files
+  if (same ? !(nav || KEEP.has(key)) : !FONT_HOST.test(url.hostname)) return; // not ours to cache: plain network
+  if (nav || (same && CODE.test(url.pathname))) {
+    // network first (so an online phone always gets the latest code), cache when offline
     e.respondWith((async () => {
       const c = await caches.open(CACHE);
       try {
         const r = await fetch(req, { cache: 'no-cache' });
-        if (r.ok) e.waitUntil(keep(c, req.mode === 'navigate' ? new URL('index.html', location.href).href : key, r.clone()));
+        if (r.ok) c.put(key, r.clone());
+        if (nav) e.waitUntil(refreshFonts(c).catch(() => {})); // online launch: refresh fonts, drop anything stale
         return r;
       } catch (err) {
-        return (await c.match(req.mode === 'navigate' ? 'index.html' : key)) || (await c.match('index.html')) || Response.error();
+        return (await c.match(key)) || (await c.match(new URL('index.html', BASE).href)) || Response.error();
       }
     })());
     return;
   }
-  // cache first, refresh in the background
+  if (url.href === FONT_CSS) { // font stylesheet: from cache (refreshed on each online launch, see above)
+    e.respondWith((async () => {
+      const c = await caches.open(CACHE), hit = await c.match(FONT_CSS);
+      if (hit) return hit;
+      await refreshFonts(c).catch(() => {}); return (await c.match(FONT_CSS)) || fetch(req);
+    })());
+    return;
+  }
+  // images, rulebook pages, font files: cache first, refreshed in place in the background when online
   e.respondWith((async () => {
     const c = await caches.open(CACHE), hit = await c.match(key);
-    const net = fetch(req).then(r => { if (r.ok) keep(c, key, r.clone()); return r; }).catch(() => null);
+    const net = fetch(same ? key : req).then(r => { if (r.ok && (same || r.type === 'cors')) c.put(key, r.clone()); return r; }).catch(() => null);
     if (hit) { e.waitUntil(net); return hit; }
     return (await net) || Response.error();
   })());
