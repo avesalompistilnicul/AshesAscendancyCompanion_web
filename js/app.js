@@ -450,7 +450,9 @@ function turnsBody() {
   else if (cur.side === 'dragon') panel = dragonPanel(cur);
   else {
     const ready = cur.acts.every(a => a.main);
-    panel = `<div class="${cur.acts.length > 1 ? 'cols' : ''} stack">${cur.acts.map((a, k) => playerPanel(a, k)).join('')}</div>
+    const tab = Math.min(cur.tab || 0, cur.acts.length - 1);
+    const seg = cur.acts.length > 1 ? `<div class="seg full" role="tablist">${cur.acts.map((a, k) => `<button role="tab" aria-selected="${k === tab}" class="${k === tab ? 'on' : ''}" data-act="cotab" data-v="${k}">${esc(G.players[a.p].name)}${a.main ? ' ✓' : ''}</button>`).join('')}</div>` : '';
+    panel = `${seg}${playerPanel(cur.acts[tab], tab)}
       ${cur.acts.length > 1 ? '<p class="small muted" style="margin:0">You share this turn: each player takes a main action and may take a side action, one action at a time, in any order.</p>' : ''}
       <p class="small muted" style="margin:0">Reactions: one per player per turn${pve && cur.acts.length > 1 ? ' (one in your shared turn and one in each Dragonborn turn)' : ''}.</p>
       <button class="bigbtn flame center" data-act="endturn" ${ready ? '' : 'disabled'}><span class="bt">End turn</span></button>`;
@@ -642,6 +644,7 @@ function onAct(el, e) {
     case 'first': G.first = v; if (v === 'players') G.tokenPlayer = i; break;
     case 'pickact': { const a = G.t.cur.acts[Number(el.dataset.k)]; if (a[el.dataset.t] === v) { a[el.dataset.t] = null; break; } openAct(el.dataset.t, Number(el.dataset.k), v); return; }
     case 'actdone': G.t.cur.acts[Number(el.dataset.k)][el.dataset.t] = v; closeModal(); break;
+    case 'cotab': G.t.cur.tab = Number(v); break;
     case 'endturn': endTurn(); return;
     case 'undoturn': G.t = JSON.parse(G.t.prev); break;
     case 'dstep': { const st = G.t.cur.subs[G.t.cur.sub]; if (v === 'none') { st.step = 'res'; st.face = null; } else st.step = v; break; }
