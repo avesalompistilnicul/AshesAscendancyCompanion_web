@@ -26,6 +26,15 @@ const FILES = [
   'rules/pages/p-27.webp', 'rules/pages/p-28.webp', 'rules/pages/p-29.webp', 'rules/pages/p-30.webp',
   'rules/pages/p-31.webp', 'rules/pages/p-32.webp'
 ];
+const KNOWN = new Set(FILES.map(f => new URL(f, location.href).href));
+const MAX_FONTS = 16;
+// One cache, refreshed in place: only files listed above (and a handful of font files) are ever stored,
+// each under one key, so the cache cannot grow. A new CACHE name deletes the old cache on activate.
+async function keep(c, key, r) {
+  if (KNOWN.has(key)) return c.put(key, r);
+  if (key === FONT_CSS) return c.put(key, r);
+  if (/fonts\.gstatic\.com/.test(key) && (await c.match(key) || (await c.keys()).filter(k => k.url.includes('gstatic')).length < MAX_FONTS)) return c.put(key, r);
+}
 const CODE = /\.(html|js|css|webmanifest)$|\/$/;
 
 self.addEventListener('install', e => {
@@ -60,7 +69,7 @@ self.addEventListener('fetch', e => {
       const c = await caches.open(CACHE);
       try {
         const r = await fetch(req, { cache: 'no-cache' });
-        if (r.ok) c.put(req.mode === 'navigate' ? new URL('index.html', location.href).href : key, r.clone());
+        if (r.ok) e.waitUntil(keep(c, req.mode === 'navigate' ? new URL('index.html', location.href).href : key, r.clone()));
         return r;
       } catch (err) {
         return (await c.match(req.mode === 'navigate' ? 'index.html' : key)) || (await c.match('index.html')) || Response.error();
@@ -71,7 +80,7 @@ self.addEventListener('fetch', e => {
   // cache first, refresh in the background
   e.respondWith((async () => {
     const c = await caches.open(CACHE), hit = await c.match(key);
-    const net = fetch(req).then(r => { if (r.ok || r.type === 'opaque') c.put(key, r.clone()); return r; }).catch(() => null);
+    const net = fetch(req).then(r => { if (r.ok) keep(c, key, r.clone()); return r; }).catch(() => null);
     if (hit) { e.waitUntil(net); return hit; }
     return (await net) || Response.error();
   })());
