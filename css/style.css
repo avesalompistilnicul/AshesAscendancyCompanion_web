@@ -326,3 +326,4 @@ details.timing.blk>summary::before{content:'🛡'}
 details.timing+details.timing{margin-left:6px}
 details.timing[open]{display:block;margin-left:0}
 details.timing:not([open]){display:inline-block}
+.chal.pbt.taken{opacity:.35;filter:grayscale(1);cursor:not-allowed}

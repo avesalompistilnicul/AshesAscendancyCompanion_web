@@ -84,17 +84,25 @@ function renderHome() {
 /* ---------- new game ---------- */
 function newDraft(mode) {
   const m = MODES[mode], old = D;
-  return {
+  const d = {
     mode, difficulty: old ? old.difficulty : 'standard', campaignWins: 0, campaignHeroic: false, dragon: 'scatha',
     dLife: dbData('scatha').life, dThreat: dbData('scatha').threat, dName: '',
-    players: Array.from({ length: m.players }, (_, i) => (old && old.players && old.players[i]) || { name: `Player ${i + 1}`, pb: PHOENIXBORN[i % 2].id, custom: '', customLife: 20 })
+    players: Array.from({ length: m.players }, (_, i) => {
+      const p = { ...((old && old.players && old.players[i]) || { name: `Player ${i + 1}`, pb: PHOENIXBORN[i % 2].id, custom: '', customLife: 20 }) };
+      if (mode === 'solo' && (!p.name || p.name === 'Player 1')) p.name = 'Cioli';
+      return p;
+    })
   };
+  // Two players can't use the same Phoenixborn.
+  if (d.players.length === 2 && d.players[1].pb !== 'other' && d.players[1].pb === d.players[0].pb) d.players[1].pb = PHOENIXBORN.find(pb => pb.id !== d.players[0].pb).id;
+  return d;
 }
 const threatTokens = d => d.difficulty === 'heroic' ? 1 : d.difficulty === 'campaign' ? (d.campaignHeroic ? 1 : 0) + Number(d.campaignWins) : 0;
 const tog = on => `<span class="tog">${on ? '✓' : ''}</span>`;
 
 function renderNew() {
   if (!D || !MODES[D.mode]) { D = newDraft('solo'); persist(); }
+  if (D.mode === 'solo' && D.players[0].name === 'Player 1') { D.players[0].name = 'Cioli'; persist(); }
   const m = MODES[D.mode];
   const steps = m.pve ? ['mode', 'players', 'dragon', 'difficulty'] : ['mode', 'players'];
   const si = Math.min(D.step || 0, steps.length - 1), step = steps[si], last = si === steps.length - 1;
@@ -111,7 +119,7 @@ function renderNew() {
   } else if (step === 'players') {
     body = sechead(names.players, m.players > 1 ? 'Each player picks a Phoenixborn.' : 'Pick your Phoenixborn.', 4) + D.players.map((p, i) => `<div class="panel stack tight">
       <div class="field"><label for="pn${i}">${m.players > 1 ? `Player ${i + 1} name` : 'Your name'}</label><input id="pn${i}" data-in="pname" data-i="${i}" value="${esc(p.name)}" autocomplete="off"></div>
-      <div class="row pbrow">${PHOENIXBORN.map(pb => `<button class="chal pbt ${p.pb === pb.id ? 'sel' : ''}" data-act="pickpb" data-i="${i}" data-v="${pb.id}" aria-pressed="${p.pb === pb.id}">${img(pb.portrait, '')}<div class="tt">${esc(pb.name.split(' ')[0])}</div><div class="ts">${esc(pb.name.split(' ').slice(1).join(' '))}</div></button>`).join('')}
+      <div class="row pbrow">${PHOENIXBORN.map(pb => { const taken = D.players.some((o, j) => j !== i && o.pb === pb.id); return `<button class="chal pbt ${p.pb === pb.id ? 'sel' : ''}${taken ? ' taken' : ''}" data-act="pickpb" data-i="${i}" data-v="${pb.id}" aria-pressed="${p.pb === pb.id}" ${taken ? 'disabled' : ''}>${img(pb.portrait, '')}<div class="tt">${esc(pb.name.split(' ')[0])}</div><div class="ts">${taken ? 'Taken' : esc(pb.name.split(' ').slice(1).join(' '))}</div></button>`; }).join('')}
         <button class="chal pbt ${p.pb === 'other' ? 'sel' : ''}" data-act="pickpb" data-i="${i}" data-v="other" aria-pressed="${p.pb === 'other'}"><span class="oth">+</span><div class="tt">Other</div><div class="ts">Expansion</div></button></div>
       ${p.pb === 'other' ? `<div class="field"><label for="pc${i}">Phoenixborn name</label><input id="pc${i}" data-in="pcustom" data-i="${i}" value="${esc(p.custom)}"></div>` : ''}</div>`).join('');
   } else if (step === 'dragon') {
