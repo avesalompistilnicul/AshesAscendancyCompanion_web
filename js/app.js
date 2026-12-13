@@ -102,7 +102,7 @@ function renderNew() {
   const dots = `<div class="wiz">${steps.map((k, i) => `<button class="wd ${i === si ? 'cur' : i < si ? 'ok' : ''}" data-act="wiz" data-v="${i}" ${i > si ? 'disabled' : ''} aria-current="${i === si}"><b>${i < si ? '✓' : i + 1}</b>${{ mode: 'Mode', players: m.players > 1 ? 'Players' : 'Player', dragon: 'Dragonborn', difficulty: 'Difficulty' }[k]}</button>`).join('')}</div>`;
   let body = '';
   if (step === 'mode') {
-    body = sechead('Game mode', 'Tap a mode to continue.', 3) + `<div class="stack tight">${Object.entries(MODES).map(([k, x]) => {
+    body = sechead('Game mode', 'Pick a mode, then tap Next.', 3) + `<div class="stack tight">${Object.entries(MODES).map(([k, x]) => {
       const pics = k === 'solo' ? [PHOENIXBORN[0].portrait, DRAGONBORN[0].portrait] : k === 'coop' ? [PHOENIXBORN[1].portrait, DRAGONBORN[0].portrait] : [PHOENIXBORN[0].portrait, PHOENIXBORN[1].portrait];
       return `<button class="panel selcard ${D.mode === k ? 'on' : 'off'}" data-act="mode" data-v="${k}" aria-pressed="${D.mode === k}">
         <span class="art pair">${pics.map(src => img(src, '')).join('')}</span>
@@ -134,9 +134,9 @@ function renderNew() {
       <div class="chips"><span class="chip">${tok('threat')} ${plural(tokens, 'threat token')}</span><span class="chip ice">Threat value ${Number(D.dThreat) + tokens}</span></div>`;
   }
   const summary = si > 0 ? `<div class="chips">${[m.long, si > 1 ? D.players.map(p => pbOf(p).name).join(' & ') : '', si > 2 ? (dbData(D.dragon) || { name: D.dName || 'Dragonborn' }).name : ''].filter(Boolean).map(t => `<span class="chip">${esc(t)}</span>`).join('')}</div>` : '';
-  const nav = step === 'mode' ? '' : `<div class="wiznav">
-      <button class="bigbtn dark center" data-act="wiz" data-v="${si - 1}"><span class="bt">‹ Back</span></button>
-      ${last ? `<button class="bigbtn flame center" data-act="begin"><span class="bt">Begin setup</span></button>` : `<button class="bigbtn flame center" data-act="wiz" data-v="${si + 1}"><span class="bt">Next ›</span></button>`}</div>
+  const nav = `<div class="wiznav">
+      ${si > 0 ? `<button class="bigbtn dark center" data-act="wiz" data-v="${si - 1}"><span class="bt">‹ Back</span></button>` : ''}
+      ${last ? `<button class="bigbtn flame center" data-act="begin"><span class="bt">Begin setup</span></button>` : `<button class="bigbtn flame center${si === 0 ? ' span2' : ''}" data-act="wiz" data-v="${si + 1}"><span class="bt">Next ›</span></button>`}</div>
     ${last && G ? '<p class="small muted center" style="margin:0">Starting replaces the game in progress.</p>' : ''}`;
   screen('New game', 'home', `${dots}${summary}${body}${nav}`, 'Menu');
   if (si > 0) { const bb = app.querySelector('.topbar .tb-btn'); bb.dataset.act = 'wiz'; bb.dataset.v = si - 1; bb.textContent = '‹ Back'; }
@@ -595,7 +595,7 @@ function onAct(el, e) {
     case 'go': if (v === 'new' && D) { D.step = 0; persist(); } go(v); return;
     case 'rule': openRule(Number(v)); return;
     case 'closemodal': closeModal(); return;
-    case 'mode': D = newDraft(v); D.step = 1; persist(); render(); scrollTo(0, 0); return;
+    case 'mode': if (D.mode !== v) D = newDraft(v); D.step = 0; break;
     case 'wiz': D.step = Math.max(0, Number(v)); persist(); render(); scrollTo(0, 0); return;
     case 'pickpb': D.players[i].pb = v; break;
     case 'pickdb': D.dragon = v; { const d = dbData(v); if (d) { D.dLife = d.life; D.dThreat = d.threat; } } break;
