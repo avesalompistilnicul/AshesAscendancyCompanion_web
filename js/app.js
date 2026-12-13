@@ -323,7 +323,7 @@ const actLabel = ([, l, , s]) => s ? `Pay a ${symIcon(s)} cost` : l;
 function actGrid(act, k, kind) {
   const list = kind === 'main' ? MAIN : SIDE;
   return `<div class="actiongrid">${list.map(o => { const on = act[kind] === o[0];
-    return `<button class="actbtn ${on ? 'sel' : ''}" aria-pressed="${on}" data-act="pickact" data-t="${kind}" data-k="${k}" data-v="${o[0]}"><span class="at">${actLabel(o)}${on ? ' <span class="okmark" aria-label="done">✓</span>' : ''}</span><span class="ac">${on ? 'Done' : o[2]}</span></button>`; }).join('')}</div>`;
+    return `<button class="actbtn ${on ? 'sel' : ''}" aria-pressed="${on}" data-act="pickact" data-t="${kind}" data-k="${k}" data-v="${o[0]}"><span class="at">${actLabel(o)}${on ? ' <span class="okmark" aria-label="done">✓</span>' : ''}</span><span class="ac">${on ? 'Done · tap to undo' : o[2]}</span></button>`; }).join('')}</div>`;
 }
 function openAct(kind, k, v) {
   const act = G.t.cur.acts[k], o = (kind === 'main' ? MAIN : SIDE).find(x => x[0] === v);
@@ -614,7 +614,7 @@ function onAct(el, e) {
     case 'nextphase': nextPhase(); return;
     case 'nextround': nextRound(); return;
     case 'first': G.first = v; if (v === 'players') G.tokenPlayer = i; break;
-    case 'pickact': openAct(el.dataset.t, Number(el.dataset.k), v); return;
+    case 'pickact': { const a = G.t.cur.acts[Number(el.dataset.k)]; if (a[el.dataset.t] === v) { a[el.dataset.t] = null; break; } openAct(el.dataset.t, Number(el.dataset.k), v); return; }
     case 'actdone': G.t.cur.acts[Number(el.dataset.k)][el.dataset.t] = v; closeModal(); break;
     case 'endturn': endTurn(); return;
     case 'undoturn': G.t = JSON.parse(G.t.prev); break;
