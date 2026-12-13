@@ -458,7 +458,9 @@ function turnsBody() {
   else if (cur.side === 'dragon') panel = dragonPanel(cur);
   else {
     const ready = cur.acts.every(a => a.main);
-    panel = `<div class="${cur.acts.length > 1 ? 'cols' : ''} stack">${cur.acts.map((a, k) => playerPanel(a, k)).join('')}</div>
+    const tab = Math.min(cur.tab || 0, cur.acts.length - 1);
+    const seg = cur.acts.length > 1 ? `<div class="seg full" role="tablist">${cur.acts.map((a, k) => `<button role="tab" aria-selected="${k === tab}" class="${k === tab ? 'on' : ''}" data-act="cotab" data-v="${k}">${esc(G.players[a.p].name)}${a.main ? ' ✓' : ''}</button>`).join('')}</div>` : '';
+    panel = `${seg}${playerPanel(cur.acts[tab], tab)}
       ${cur.acts.length > 1 ? '<p class="small muted" style="margin:0">You share this turn: each player takes a main action and may take a side action, one action at a time, in any order.</p>' : ''}
       <p class="small muted" style="margin:0">Reactions: one per player per turn${pve && cur.acts.length > 1 ? ' (one in your shared turn and one in each Dragonborn turn)' : ''}.</p>
       <button class="bigbtn flame center" data-act="endturn" ${ready ? '' : 'disabled'}><span class="bt">End turn</span></button>`;
@@ -584,9 +586,37 @@ function renderHistory() {
     <div class="grid2"><div class="panel stat"><b>${H.length}</b><span>games played</span></div>
       <div class="panel stat"><b>${pve.length ? Math.round((wins / pve.length) * 100) + '%' : '—'}</b><span>won vs the Dragonborn (${wins} of ${pve.length})</span></div>
       ${Object.entries(tally).map(([n, c]) => `<div class="panel stat"><b>${c}</b><span>PvP wins · ${esc(n)}</span></div>`).join('')}</div>
-    <div class="stack tight">${H.map(row).join('')}</div>` : `
+    <div class="stack tight">${H.map(row).join('')}</div>${backupRow(true)}` : `
     <div class="panel center stack tight"><img src="img/art/scatha-feathers.webp" alt="" style="width:120px;margin:0 auto"><div>No games recorded yet. Finish a game and record the result to see it here.</div></div>
-    ${goBtn('new', 'New game', '', 'flame')}`, 'Menu');
+    ${goBtn('new', 'New game', '', 'flame')}${backupRow(false)}`, 'Menu');
+}
+// Backup: save the list to a file on the device and load it back (merges, skips games already listed).
+const backupRow = has => `<div class="panel stack tight"><div class="small muted">Backup: keep a copy of this list in a file on your device, in case the browser clears its storage.</div>
+  <div class="grid2">${has ? '<button class="smallbtn" data-act="exporth">Save to file</button>' : ''}<button class="smallbtn${has ? '' : ' span2'}" data-act="importh">Load from file</button></div>
+  <input type="file" id="hfile" accept=".json,application/json" hidden></div>`;
+async function exportHistory() {
+  const d = new Date(), name = `ashes-games-${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}.json`;
+  const blob = new Blob([JSON.stringify({ app: 'ashes-ascendancy-companion', version: 1, games: H }, null, 1)], { type: 'application/json' });
+  const file = new File([blob], name, { type: 'application/json' });
+  if (matchMedia('(pointer: coarse)').matches && navigator.canShare && navigator.canShare({ files: [file] })) {
+    try { await navigator.share({ files: [file], title: name }); return; } catch (e) { if (e.name === 'AbortError') return; }
+  }
+  const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = name;
+  document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+}
+function importHistory(f) {
+  const r = new FileReader();
+  r.onload = () => {
+    let list;
+    try { const j = JSON.parse(r.result); list = Array.isArray(j) ? j : j.games; } catch (e) { list = null; }
+    if (!Array.isArray(list) || list.some(g => !g || !g.id || !g.mode || !MODES[g.mode] || !Array.isArray(g.players))) {
+      openModal('Could not load the file', '<p style="margin:0">This file is not a games played backup from this app.</p>', 'dialog'); return;
+    }
+    const have = new Set(H.map(g => String(g.id))), add = list.filter(g => !have.has(String(g.id)));
+    H = H.concat(add).sort((a, b) => b.date - a.date); persist(); render();
+    openModal('Games loaded', `<p style="margin:0">${add.length ? `Added ${plural(add.length, 'game')}.` : 'No new games.'}${list.length - add.length ? ` ${plural(list.length - add.length, 'game')} already in the list.` : ''}</p>`, 'dialog');
+  };
+  r.readAsText(f);
 }
 
 /* ---------- routing & events ---------- */
@@ -622,6 +652,7 @@ function onAct(el, e) {
     case 'first': G.first = v; if (v === 'players') G.tokenPlayer = i; break;
     case 'pickact': { const a = G.t.cur.acts[Number(el.dataset.k)]; if (a[el.dataset.t] === v) { a[el.dataset.t] = null; break; } openAct(el.dataset.t, Number(el.dataset.k), v); return; }
     case 'actdone': G.t.cur.acts[Number(el.dataset.k)][el.dataset.t] = v; closeModal(); break;
+    case 'cotab': G.t.cur.tab = Number(v); break;
     case 'endturn': endTurn(); return;
     case 'undoturn': G.t = JSON.parse(G.t.prev); break;
     case 'dstep': { const st = G.t.cur.subs[G.t.cur.sub]; if (v === 'none') { st.step = 'res'; st.face = null; } else st.step = v; break; }
@@ -642,6 +673,8 @@ function onAct(el, e) {
     case 'gtab': gTab = v; break;
     case 'timing': openModal('Advanced timing', TIMING_ALL, 'dialog'); return;
     case 'sym': { const [t, src, d, p] = SYMBOLS[v]; openModal(t, `<div class="symexp"><div class="symbig${src.endsWith('.png') ? '' : ' full'}">${src.endsWith('.png') ? `<span style="-webkit-mask-image:url(${src});mask-image:url(${src})"></span>` : `<img src="${src}" alt="">`}</div><p>${esc(d)}</p></div><button class="bigbtn dark center" data-act="rule" data-v="${p}"><span class="bt">Rulebook page ${p}</span></button>`, 'dialog'); return; }
+    case 'exporth': exportHistory(); return;
+    case 'importh': { const fi = document.getElementById('hfile'); fi.value = ''; fi.click(); return; }
     case 'delgame': H = H.filter(g => String(g.id) !== v); break;
     default: return;
   }
@@ -656,6 +689,7 @@ document.addEventListener('keydown', e => {
   if ((e.key === 'Enter' || e.key === ' ') && e.target.matches('[data-act][role=button]')) { e.preventDefault(); onAct(e.target, e); }
   if (e.key === 'Escape') closeModal();
 });
+document.addEventListener('change', e => { if (e.target.id === 'hfile' && e.target.files[0]) importHistory(e.target.files[0]); });
 document.addEventListener('input', e => onInput(e.target, false));
 document.addEventListener('change', e => onInput(e.target, true));
 function onInput(el, changed) {
